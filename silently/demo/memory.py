@@ -144,13 +144,19 @@ class Memory:
                 self.busy = False
 
     def _ask(self, sentences):
+        with self.lock:
+            have = "\n".join(f"{n['id']}: {n['text']}" + (f"  (keys: {', '.join(n['keys'])})" if n.get("keys") else "")
+                             for n in self.notes) or "(none yet)"
+
+        from silently.demo.client import cloud_credentials, cloud_memory
+        u, tok = cloud_credentials()
+        if u and tok:
+            return cloud_memory(have, sentences)
+
         if self.client is None:
             import anthropic
             from silently.keys import key
             self.client = anthropic.Anthropic(api_key=key("ANTHROPIC_API_KEY"), max_retries=2, timeout=30.0)
-        with self.lock:
-            have = "\n".join(f"{n['id']}: {n['text']}" + (f"  (keys: {', '.join(n['keys'])})" if n.get("keys") else "")
-                             for n in self.notes) or "(none yet)"
         user = f"Notes you have:\n{have}\n\nRecent sentences, oldest first:\n" + "\n".join(f"- {s}" for s in sentences)
         # thinking off: a quick, system-1 call (Haiku 5.5 thinks by default, and that thinking used up max_tokens
         # before any reply in a third of the passes). No temperature: current models take only the default; a pass

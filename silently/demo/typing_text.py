@@ -70,6 +70,12 @@ _client = None
 def passage(topic="mixed"):
     """[sentence, ...] for topic everyday, coding or mixed (one of the two at random)."""
     global _client
+    from silently.demo.client import cloud_credentials, cloud_typing_passage
+
+    u, tok = cloud_credentials()
+    if u and tok:
+        return cloud_typing_passage(topic)
+
     if topic == "mixed":
         topic = random.choice(["everyday", "everyday", "coding"])
     subject, form = ((random.choice(CODING), random.choice(CODING_FORMS)) if topic == "coding"

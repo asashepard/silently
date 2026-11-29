@@ -123,7 +123,21 @@ def word_acc(ref, hyp):
 
 
 def soniox(audio_i16):
-    """What Soniox's real-time model hears in one voiced/whispered sanity-check take."""
+    """What Soniox's real-time model hears in one voiced/whispered sanity-check take.
+
+    Uses bundled Silently Cloud STT automatically in Cloud mode (no local API key required),
+    falling back to local SONIOX_API_KEY in Self-Hosted mode.
+    """
+    from silently.demo.client import cloud_credentials, cloud_stt
+
+    u, tok = cloud_credentials()
+    if u and tok:
+        return cloud_stt(audio_i16)
+
+    api_key = key("SONIOX_API_KEY", required=False)
+    if not api_key:
+        raise RuntimeError("Enter your access code in `silently` Setup (or set SONIOX_API_KEY) for live STT check.")
+
     import websockets
     from scipy.signal import butter, sosfilt
 
@@ -132,7 +146,6 @@ def soniox(audio_i16):
     peak = np.abs(x).max()
     y = (x / peak * 0.7 if peak > 0 else x).astype(np.float32)
     pcm = (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes()
-    api_key = key("SONIOX_API_KEY")
 
     async def _run():
         async with websockets.connect(

@@ -189,8 +189,54 @@ def post(url, item, timeout=180, on_line=None, token=""):
         METER.waiting -= 1
 
 
+def cloud_credentials() -> tuple[str, str]:
+    """Return (cloud_url, cloud_token) if Silently Cloud mode is active and configured."""
+    from silently import config
+    cfg = config.load()
+    if cfg.get("mode") == "cloud" and cfg.get("cloud_url") and cfg.get("cloud_token"):
+        return cfg["cloud_url"].rstrip("/"), cfg["cloud_token"].strip()
+    return "", ""
+
+
+def cloud_post(path: str, payload: dict, timeout: float = 30.0, cloud_url: str = "", token: str = "") -> dict:
+    """POST JSON to a Silently Cloud /v1/... endpoint using Bearer auth."""
+    u, tok = (cloud_url.rstrip("/"), token.strip()) if cloud_url and token else cloud_credentials()
+    if not u or not tok:
+        raise RuntimeError("Silently Cloud is not configured.")
+    url = u + (path if path.startswith("/v1/") else "/v1" + (path if path.startswith("/") else "/" + path))
+    req = urllib.request.Request(
+        url,
+        json.dumps(payload).encode("utf-8"),
+        {"Content-Type": "application/json", "Authorization": f"Bearer {tok}"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def cloud_stt(pcm_i16: np.ndarray, timeout: float = 30.0) -> str:
+    """Transcribe a short 16 kHz int16 mono clip via bundled Silently Cloud STT."""
+    b64 = base64.b64encode(np.asarray(pcm_i16, dtype="<i2").tobytes()).decode("ascii")
+    return cloud_post("/v1/stt", {"pcm_b64": b64}, timeout=timeout).get("text", "")
+
+
+def cloud_tts(text: str, voice: str = "Logan", lang: str = "en", speed: float = 1.0, timeout: float = 20.0) -> bytes:
+    """Synthesize 24 kHz int16 mono PCM speech via bundled Silently Cloud TTS."""
+    res = cloud_post("/v1/tts", {"text": text, "voice": voice, "lang": lang, "speed": speed}, timeout=timeout)
+    return base64.b64decode(res.get("pcm_b64", ""))
+
+
+def cloud_memory(have: str, sentences: list[str], timeout: float = 35.0) -> str:
+    """Run bundled Silently Cloud conversation memory extraction."""
+    return cloud_post("/v1/memory", {"have": have, "sentences": sentences}, timeout=timeout).get("reply", "{}")
+
+
+def cloud_typing_passage(topic: str = "mixed", timeout: float = 40.0) -> list[str]:
+    """Generate a fresh typing-test passage via bundled Silently Cloud Claude."""
+    return cloud_post("/v1/typing-passage", {"topic": topic}, timeout=timeout).get("sentences", [])
+
+
 def cloud_status(cloud_url: str, token: str, timeout: float = 15.0) -> dict:
-    """Query Silently Cloud GET /v1/status for token validity, credits, and model training status."""
+    """Query Silently Cloud GET /v1/status for code validity, credits, and model training status."""
     url = cloud_url.rstrip("/") + "/v1/status"
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -200,13 +246,11 @@ def cloud_status(cloud_url: str, token: str, timeout: float = 15.0) -> dict:
 def cloud_upload_enrollment(cloud_url: str, token: str, speaker: str, npz_path: str,
                             consent: bool, recipe: str = "fast", timeout: float = 300.0) -> dict:
     """Upload a speaker's packed enrollment data-<speaker>.npz to Silently Cloud and trigger training."""
-    if not consent:
-        raise ValueError("Explicit enrollment data consent is required before uploading to Silently Cloud.")
     with open(npz_path, "rb") as f:
         b64 = base64.b64encode(f.read()).decode("ascii")
     payload = {
         "speaker": speaker,
-        "consent": True,
+        "consent": bool(consent),
         "recipe": recipe,
         "data_npz_b64": b64,
     }

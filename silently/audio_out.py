@@ -79,7 +79,16 @@ class TTS:
                 q.put_nowait({"error_code": 0, "error_message": "connection closed", "terminated": True})
 
     async def stream(self, text: str, voice: str = "Logan", lang: str = "en", speed: float = 1.0):
-        """Yield 24 kHz int16 mono PCM chunks as they arrive. Retries once before first audio."""
+        """Yield 24 kHz int16 mono PCM chunks as they arrive. Uses bundled Cloud TTS in Cloud mode."""
+        from silently.demo.client import cloud_credentials, cloud_tts
+
+        u, tok = cloud_credentials()
+        if u and tok:
+            pcm = await asyncio.to_thread(cloud_tts, text, voice, lang, speed)
+            if pcm:
+                yield pcm
+            return
+
         for attempt in range(2):
             got = False
             try:

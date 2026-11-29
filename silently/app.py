@@ -12,12 +12,46 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from silently import config, mic
+from silently import board, config, mic
 from silently.demo.client import cloud_status, cloud_upload_enrollment
 from silently.paths import PACKAGE_DIR, ROOT, RUNS_DIR, STATIC_DIR, TAKES_DIR
 from silently.train import speaker_data
 
 SETUP_HTML = os.path.join(STATIC_DIR, "setup.html")
+
+
+def detect_band(scan_ble: bool = False) -> dict:
+    """Detect a Silently band over USB (instant) and optionally Bluetooth LE (~3 s)."""
+    try:
+        from serial.tools import list_ports
+
+        for p in list_ports.comports():
+            if p.vid == board.SEEED_VID and p.pid == board.APP_PID:
+                return {"found": True, "link": "usb", "detail": p.device, "label": f"Band connected · USB ({p.device})"}
+            if p.vid == board.SEEED_VID and p.pid == board.BOOTLOADER_PID:
+                return {"found": False, "link": "bootloader", "detail": p.device, "label": f"Band in bootloader mode ({p.device})"}
+    except Exception:
+        pass
+
+    if scan_ble:
+        try:
+            import asyncio
+            from bleak import BleakScanner
+
+            async def _scan():
+                devs = await BleakScanner.discover(timeout=3.0)
+                for d in devs:
+                    if (d.name or "").strip().lower() == board.BLE_NAME.lower():
+                        return d
+                return None
+
+            found = asyncio.run(_scan())
+            if found is not None:
+                return {"found": True, "link": "ble", "detail": found.address, "label": "Band found · Bluetooth"}
+        except Exception as e:
+            return {"found": False, "link": "none", "detail": "", "label": "No band detected", "error": str(e)}
+
+    return {"found": False, "link": "none", "detail": "", "label": "No band detected"}
 
 
 def count_takes(speaker: str) -> tuple[int, str]:
@@ -248,10 +282,17 @@ def serve_setup(port: int = 8780, open_browser: bool = True, fake: bool = False)
                         cs = cloud_status(cfg["cloud_url"], cfg["cloud_token"], timeout=6)
                     except Exception as e:
                         cs = {"error": str(e)}
-                _, summary = count_takes(cfg.get("speaker_name", ""))
+                n_takes, summary = count_takes(cfg.get("speaker_name", ""))
+                safe_cfg = dict(cfg)
+                safe_cfg["custom_cloud_url"] = (
+                    cfg.get("cloud_url", "")
+                    if cfg.get("cloud_url", "") and cfg.get("cloud_url", "") != config.DEFAULTS["cloud_url"]
+                    else ""
+                )
                 self.send_json({
-                    "config": cfg,
+                    "config": safe_cfg,
                     "cloud_status": cs,
+                    "takes_count": n_takes,
                     "takes_summary": summary,
                     "train_log": "\n".join(hub.train_lines),
                 })
@@ -263,6 +304,11 @@ def serve_setup(port: int = 8780, open_browser: bool = True, fake: bool = False)
                 return
             if parsed.path == "/api/train/status":
                 self.send_json({"running": hub.train_running, "status": hub.train_status, "log": "\n".join(hub.train_lines)})
+                return
+            if parsed.path == "/api/band/detect":
+                qs = parse_qs(parsed.query)
+                scan_ble = qs.get("ble", ["0"])[0] in ("1", "true", "yes")
+                self.send_json(detect_band(scan_ble=scan_ble))
                 return
             if parsed.path == "/api/mic/devices":
                 devs = mic.list_output_devices()

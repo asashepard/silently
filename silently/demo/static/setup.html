@@ -3,208 +3,724 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Silently Setup</title>
+<title>Silently</title>
 <style>
   :root {
-    --bg: #0c0c0b;
-    --card: #151513;
-    --line: #282824;
-    --fg: #eceae4;
-    --muted: #939087;
-    --accent: #7cc4ad;
-    --warn: #e39a74;
-    --err: #e06c75;
+    --bg: #ffffff;
+    --surface: #f5f5f4;
+    --hairline: #e6e6e4;
+    --ink: #0a0a0a;
+    --ink-soft: #5a5a57;
+    --accent: #2563eb;
+    --night: #0c0c0e;
+    --night-line: #232328;
+    --night-soft: #9c9ca3;
+    --good: #16a34a;
+    --err: #dc2626;
+    --sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
-  * { box-sizing: border-box; }
+
+  [data-theme="dark"] {
+    --bg: #0b0c0e;
+    --surface: #141518;
+    --hairline: #25272d;
+    --ink: #f4f4f2;
+    --ink-soft: #9b9ba2;
+    --night: #141518;
+    --night-line: #272930;
+    --night-soft: #9b9ba2;
+    --good: #4ade80;
+    --err: #f87171;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
   body {
-    margin: 0;
     background: var(--bg);
-    color: var(--fg);
-    font: 15px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--ink);
+    font: 400 1rem / 1.55 var(--sans);
+    min-height: 100vh;
+    transition: background-color 140ms ease, color 140ms ease;
   }
-  main { max-width: 720px; margin: 0 auto; padding: 36px 20px 64px; }
-  header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 28px; }
-  h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
-  h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
-  p { margin: 0 0 12px; color: var(--muted); }
+
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: saturate(1.5) blur(14px);
+    -webkit-backdrop-filter: saturate(1.5) blur(14px);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .frame {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 1.25rem;
+  }
+  .site-header .frame {
+    height: 3.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--ink);
+    text-decoration: none;
+    font: 500 0.8125rem / 1 var(--mono);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+  .wordmark svg { width: 1.05rem; height: 1.05rem; flex-shrink: 0; }
+  .header-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.875rem;
+  }
+  .band-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    height: 2rem;
+    padding: 0 0.75rem;
+    border-radius: 999px;
+    border: 1px solid var(--hairline);
+    background: var(--surface);
+    color: var(--ink-soft);
+    font: 500 0.75rem / 1 var(--mono);
+    cursor: pointer;
+    transition: border-color 140ms ease, color 140ms ease;
+  }
+  .band-pill:hover { border-color: var(--ink); color: var(--ink); }
+  .band-pill.ok { border-color: color-mix(in srgb, var(--good) 45%, var(--hairline)); color: var(--ink); }
+  .band-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--ink-soft);
+    flex-shrink: 0;
+  }
+  .band-pill.ok .band-dot { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 22%, transparent); }
+  .band-pill.scanning .band-dot { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+  .mic-picker {
+    margin-top: 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--ink-soft);
+  }
+  .mic-picker summary { cursor: pointer; }
+  .mic-picker summary:hover { color: var(--ink); }
+  .mic-picker .actions { margin-top: 0.5rem; }
+  .header-link {
+    color: var(--ink-soft);
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    background: none;
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+    transition: color 140ms ease;
+  }
+  .header-link:hover { color: var(--ink); }
+
+  main {
+    padding: 2.5rem 0 4.5rem;
+  }
+
+  .hero-head h1 {
+    font-size: clamp(1.85rem, 4vw, 2.5rem);
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+  }
+  .hero-head p {
+    margin-top: 0.625rem;
+    color: var(--ink-soft);
+    max-width: 56ch;
+  }
+
+  /* Dark primary card matching silently.sh DropCard */
+  .drop {
+    margin-top: 1.75rem;
+    padding: 1.5rem;
+    border-radius: 0.875rem;
+    background: var(--night);
+    color: #ffffff;
+    border: 1px solid var(--night-line);
+  }
+  .drop-label {
+    font: 500 0.6875rem / 1 var(--mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--night-soft);
+  }
+  .drop-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+  }
+  .balance {
+    margin-top: 0.25rem;
+    font-size: clamp(2rem, 5vw, 2.5rem);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+  .badge {
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--night-line);
+    border-radius: 999px;
+    font: 500 0.6875rem / 1 var(--mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--night-soft);
+  }
+  .badge.ok { border-color: var(--accent); color: #ffffff; }
+  .badge.err { border-color: var(--err); color: #fca5a5; }
+
+  .drop-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--night-line);
+    font: 400 0.8125rem / 1.4 var(--mono);
+    color: var(--night-soft);
+  }
+  .drop-meta strong { color: #ffffff; font-weight: 500; }
+  .drop-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    margin-top: 1rem;
+    padding-top: 0.875rem;
+    border-top: 1px solid var(--night-line);
+  }
+  .drop-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: 500 0.8125rem / 1 var(--sans);
+    color: var(--night-soft);
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 140ms ease;
+  }
+  .drop-link:hover { color: #ffffff; }
+
+  .code-form {
+    display: flex;
+    gap: 0.625rem;
+    margin-top: 0.875rem;
+  }
+  .code-input {
+    flex: 1;
+    min-width: 0;
+    height: 3rem;
+    padding: 0 1rem;
+    border-radius: 0.625rem;
+    border: 1px solid var(--night-line);
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    font: 600 1.125rem / 1 var(--mono);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .code-input::placeholder { color: #63636b; letter-spacing: 0.14em; }
+  .code-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .drop-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 3rem;
+    padding: 0 1.5rem;
+    border: 0;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #0a0a0a;
+    font: 600 0.9375rem / 1 var(--sans);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+  }
+  .drop-cta:hover { background: var(--accent); color: #ffffff; }
+  .drop-cta:disabled { opacity: 0.45; cursor: default; }
+
+  .drop-hint {
+    margin-top: 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--night-soft);
+  }
+  .drop-err {
+    margin-top: 0.75rem;
+    font-size: 0.8125rem;
+    color: #fca5a5;
+  }
+
+  /* 01 / 02 / 03 clean steps */
+  .steps {
+    margin-top: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
   .card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 20px 22px;
-    margin-bottom: 16px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 0.875rem;
+    padding: 1.375rem 1.5rem;
   }
-  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-  .tab {
-    flex: 1; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line);
-    background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-weight: 500;
+  .step-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
   }
-  .tab.active { border-color: var(--accent); color: var(--fg); background: rgba(124, 196, 173, 0.1); }
-  label.field { display: block; margin-bottom: 12px; }
-  label.field span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-  input[type=text], input[type=password], select {
-    width: 100%; padding: 9px 11px; border-radius: 7px; border: 1px solid var(--line);
-    background: var(--bg); color: var(--fg); font: inherit;
+  .step-num {
+    font: 500 0.6875rem / 1 var(--mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
   }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  button.primary, button.secondary {
-    padding: 9px 16px; border-radius: 8px; font: inherit; font-weight: 500; cursor: pointer; border: 1px solid transparent;
+  .card h2 {
+    margin-top: 0.35rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
   }
-  button.primary { background: var(--accent); color: #0b0b0a; }
-  button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
-  button.secondary { background: transparent; border-color: var(--line); color: var(--fg); }
-  button.secondary:hover { border-color: var(--muted); }
-  .pill {
-    display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px;
-    background: #1f1f1c; color: var(--muted); border: 1px solid var(--line);
+  .card p.desc {
+    margin-top: 0.375rem;
+    font-size: 0.9375rem;
+    color: var(--ink-soft);
   }
-  .pill.ok { color: var(--accent); border-color: rgba(124,196,173,0.4); }
-  .pill.warn { color: var(--warn); border-color: rgba(227,154,116,0.4); }
-  .pill.err { color: var(--err); border-color: rgba(224,108,117,0.4); }
-  .consent {
-    display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px;
-    border: 1px solid var(--line); border-radius: 8px; background: var(--bg); margin: 12px 0;
+
+  /* Milestone bar for enrollment */
+  .progress-wrap { margin-top: 1rem; }
+  .progress-track {
+    position: relative;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--hairline);
+    overflow: hidden;
   }
-  .consent input { margin-top: 4px; flex-shrink: 0; }
-  .consent span { font-size: 13px; color: var(--fg); }
-  .muted { color: var(--muted); font-size: 13px; }
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 999px;
+    width: 0%;
+    transition: width 240ms ease;
+  }
+  .milestones {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 0.45rem;
+    font: 500 0.75rem / 1.2 var(--mono);
+    color: var(--ink-soft);
+  }
+  .milestones span.hit { color: var(--accent); }
+
+  /* Controls & buttons */
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.625rem 0.875rem;
+    margin-top: 1.125rem;
+  }
+  .cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 2.5rem;
+    padding: 0 1.25rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--bg);
+    font: 500 0.875rem / 1 var(--sans);
+    cursor: pointer;
+    text-decoration: none;
+    transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+  }
+  .cta:hover { background: var(--accent); color: #ffffff; }
+  .cta:disabled { opacity: 0.45; cursor: default; }
+
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 2.5rem;
+    padding: 0 1rem;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 500 0.875rem / 1 var(--sans);
+    cursor: pointer;
+    transition: border-color 140ms ease;
+  }
+  .btn-ghost:hover { border-color: var(--ink); }
+
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    padding: 3px;
+    background: var(--bg);
+    margin-top: 0.875rem;
+  }
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--ink-soft);
+    font: 500 0.8125rem / 1 var(--sans);
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .seg button.active {
+    background: var(--ink);
+    color: var(--bg);
+  }
+
+  .consent-opt {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    margin-top: 1rem;
+    padding: 0.875rem 1rem;
+    border-radius: 0.625rem;
+    border: 1px solid var(--hairline);
+    background: var(--bg);
+    cursor: pointer;
+  }
+  .consent-opt input {
+    margin-top: 0.25rem;
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--accent);
+    flex-shrink: 0;
+  }
+  .consent-opt span {
+    font-size: 0.875rem;
+    color: var(--ink-soft);
+  }
+  .consent-opt strong { color: var(--ink); font-weight: 600; }
+
+  .msg { font-size: 0.875rem; color: var(--ink-soft); }
+  .msg.ok { color: var(--accent); font-weight: 500; }
+  .msg.err { color: var(--err); }
+
+  .select {
+    flex: 1;
+    min-width: 200px;
+    height: 2.5rem;
+    padding: 0 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--hairline);
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 0.875rem / 1 var(--sans);
+  }
+  .field-input {
+    width: 100%;
+    height: 2.5rem;
+    padding: 0 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--hairline);
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 0.875rem / 1 var(--sans);
+    margin-top: 0.3rem;
+  }
+  label.field {
+    display: block;
+    margin-top: 0.875rem;
+    font-size: 0.8125rem;
+    color: var(--ink-soft);
+  }
+
   pre.log {
-    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
-    padding: 12px; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
-    color: var(--muted); max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 12px 0 0;
+    margin-top: 0.875rem;
+    padding: 0.875rem 1rem;
+    border-radius: 0.625rem;
+    background: var(--night);
+    color: #d4d4d8;
+    font: 400 0.75rem / 1.5 var(--mono);
+    max-height: 200px;
+    overflow: auto;
+    white-space: pre-wrap;
   }
   pre.log:empty { display: none; }
-  .hidden { display: none; }
+
+  /* Normal mic & Advanced tucked cleanly below */
+  .section-divider {
+    margin-top: 2.25rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--hairline);
+  }
+  details.advanced {
+    margin-top: 1.25rem;
+    border: 1px solid var(--hairline);
+    border-radius: 0.875rem;
+    padding: 0.875rem 1.25rem;
+    background: var(--bg);
+  }
+  details.advanced summary {
+    cursor: pointer;
+    font: 500 0.875rem / 1.4 var(--sans);
+    color: var(--ink-soft);
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  details.advanced summary::-webkit-details-marker { display: none; }
+  details.advanced summary:hover { color: var(--ink); }
+  details.advanced[open] summary { margin-bottom: 0.75rem; color: var(--ink); }
+
+  code.inline {
+    font: 500 0.8125rem / 1 var(--mono);
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    padding: 0.15rem 0.45rem;
+    border-radius: 0.375rem;
+    color: var(--ink);
+  }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
+<header class="site-header">
+  <div class="frame">
+    <a class="wordmark" href="/">
+      <svg viewBox="0 0 328 328" shape-rendering="crispEdges" aria-hidden="true">
+        <path fill="currentColor" d="M0 0H68V63H43V164H68V265H43V328H0Z M285 0H328V328H260V265H285V164H260V63H285Z"/>
+      </svg>
+      <span>Silently</span>
+    </a>
+    <div class="header-right">
+      <button type="button" class="band-pill scanning" id="band-pill" onclick="detectBand(true)" title="Click to scan USB and Bluetooth for your Silently band">
+        <span class="band-dot"></span>
+        <span id="band-label">Detecting band...</span>
+      </button>
+      <a class="header-link" href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">Dashboard</a>
+      <button type="button" class="header-link" id="theme-btn" onclick="toggleTheme()">Dark</button>
+    </div>
+  </div>
+</header>
+
 <main>
-  <header>
-    <h1>Silently</h1>
-    <span id="status-pill" class="pill">Checking...</span>
-  </header>
-
-  <section class="card">
-    <h2>Use as a normal microphone (no training or cloud needed)</h2>
-    <p>Stream the band over Bluetooth or USB straight into a virtual microphone for Zoom, Discord, voice notes, or any dictation app. Install free <strong>BlackHole 2ch</strong> (macOS: <code>brew install blackhole-2ch</code>) or <strong>VB-Cable</strong> (Windows: <code>vb-audio.com/Cable</code>), or pick your speakers/headphones to listen live.</p>
-    <div class="row" style="margin-bottom:10px">
-      <select id="mic_device" style="flex:1"></select>
-      <button class="secondary" onclick="loadMicDevices()">Refresh</button>
-    </div>
-    <div class="row">
-      <button class="primary" id="btn-mic-start" onclick="startMic()">Start Mic Bridge</button>
-      <button class="secondary hidden" id="btn-mic-stop" onclick="stopMic()">Stop Mic</button>
-      <span id="mic-msg" class="muted"></span>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2>1. Closed-mouth speech: choose how you want to run</h2>
-    <div class="tabs">
-      <button class="tab active" id="tab-cloud" onclick="setMode('cloud')">Silently Cloud (Cloud Token)</button>
-      <button class="tab" id="tab-self" onclick="setMode('self_hosted')">Self-Hosted (Own Modal + Anthropic)</button>
+  <div class="frame">
+    <div class="hero-head">
+      <h1>Set up your band.</h1>
+      <p>Enter your 6-character access code for closed-mouth speech, or skip straight to normal wireless microphone mode below.</p>
     </div>
 
-    <div id="pane-cloud">
-      <p>Use the personal Cloud token emailed with your band. Zero server setup; training and live transcription run on Silently Cloud.</p>
-      <label class="field">
-        <span>Cloud API URL</span>
-        <input type="text" id="cloud_url" placeholder="https://asa-40821--silently-cloud-api.us-east.modal.run">
-      </label>
-      <label class="field">
-        <span>Cloud Token</span>
-        <input type="password" id="cloud_token" placeholder="sl_...">
-      </label>
-      <div class="row">
-        <button class="primary" onclick="saveAndVerify()">Save &amp; Verify Token</button>
-        <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer" class="muted" style="text-decoration:underline">Open dashboard / top up</a>
-        <span id="cloud-msg" class="muted"></span>
+    <!-- Signed-out card: single clean access code entry -->
+    <section class="drop" id="card-signin">
+      <p class="drop-label">Access code</p>
+      <form class="code-form" onsubmit="event.preventDefault(); signInCode();">
+        <input class="code-input" type="text" id="code-input" placeholder="K7M4P9" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+        <button class="drop-cta" type="submit" id="btn-signin">Continue</button>
+      </form>
+      <p class="drop-hint" id="signin-hint">Enter the 6-character code emailed with your band. Includes GPU training, live speech, voice check, and Listen mode with zero extra keys.</p>
+      <p class="drop-err hidden" id="signin-err"></p>
+    </section>
+
+    <!-- Signed-in summary card -->
+    <section class="drop hidden" id="card-account">
+      <div class="drop-row">
+        <div>
+          <p class="drop-label" id="acct-label">Compute credit remaining</p>
+          <p class="balance" id="acct-balance">$0.00</p>
+        </div>
+        <span class="badge" id="acct-badge">Not trained yet</span>
       </div>
-      <div id="cloud-info" style="margin-top:12px" class="muted"></div>
-    </div>
-
-    <div id="pane-self" class="hidden">
-      <p>Run 100% on your own Modal account ($30/mo free GPU credits) and your own Anthropic API key. Zero data leaves your accounts.</p>
-      <label class="field">
-        <span>Anthropic API Key (saved locally in .env)</span>
-        <input type="password" id="anthropic_key" placeholder="sk-ant-... (leave blank to keep existing)">
-      </label>
-      <label class="field">
-        <span>Recognizer URL (optional; leave blank to deploy automatically on start)</span>
-        <input type="text" id="self_hosted_url" placeholder="https://...modal.run">
-      </label>
-      <div class="row">
-        <button class="primary" onclick="saveSelf()">Save Settings</button>
-        <span id="self-msg" class="muted"></span>
+      <div class="drop-meta" id="acct-meta"></div>
+      <div class="drop-links">
+        <a class="drop-link" href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">Open Dashboard &amp; top up &rarr;</a>
+        <button type="button" class="drop-link" onclick="loadState()">Refresh</button>
+        <button type="button" class="drop-link" onclick="switchCode()">Switch code</button>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="card">
-    <h2>2. Record your voice (Enrollment)</h2>
-    <p>Record the scripted training sentences with the band snug on your throat. You can pause and resume any time; 250+ sentences gets a quick starter model and 1,000 gives the best accuracy.</p>
-    <div class="row" style="margin-bottom:10px">
-      <label class="field" style="flex:1; margin:0">
-        <span>Speaker Name</span>
-        <input type="text" id="speaker_name" placeholder="e.g. alex">
-      </label>
-      <div style="padding-top:18px">
-        <button class="secondary" onclick="refreshTakes()">Refresh Count</button>
-      </div>
-    </div>
-    <p id="takes-info" class="muted">Checking local recordings...</p>
-    <div class="row">
-      <button class="primary" onclick="launchEnroll()">Open Enrollment Page</button>
-      <span id="enroll-msg" class="muted"></span>
-    </div>
-  </section>
+    <!-- Streamlined 01 / 02 / 03 workflow (shown once signed in or self-hosted) -->
+    <div class="steps hidden" id="steps-flow">
+      <section class="card">
+        <div class="step-head">
+          <span class="step-num">01 · Record your voice</span>
+          <button type="button" class="header-link" onclick="refreshTakes()" style="font-size:0.8125rem">Refresh</button>
+        </div>
+        <h2>Teach Silently how you sound</h2>
+        <p class="desc" id="takes-info">Record scripted sentences with the band snug on your throat. Pause and resume any time.</p>
+        <div class="progress-wrap">
+          <div class="progress-track"><div class="progress-fill" id="takes-fill"></div></div>
+          <div class="milestones">
+            <span id="ms-0">0</span>
+            <span id="ms-250">250 starter</span>
+            <span id="ms-500">500 (+$5 credit)</span>
+            <span id="ms-1000">1,000 (+$10 credit)</span>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" class="cta" onclick="launchEnroll()">Open voice setup</button>
+          <span class="msg" id="enroll-msg"></span>
+        </div>
+      </section>
 
-  <section class="card">
-    <h2>3. Train your personal model</h2>
-    <div id="consent-box" class="consent">
-      <input type="checkbox" id="consent_enrollment">
-      <span>
-        <strong>Optional: earn bonus compute credit (+$5 at 500 sentences, +$10 total at 1,000 sentences):</strong>
-        Check this box to let Sediment Labs, Inc. retain your <em>scripted enrollment recordings</em>
-        (the public prompt sentences, never your private live speech) to improve Silently's multi-speaker
-        speech models. Leave unchecked for private cloud training: your uploaded enrollment audio is deleted
-        automatically after training finishes (no bonus credit). Live dictation audio is always processed in
-        memory and never retained.
-      </span>
-    </div>
-    <div class="row">
-      <select id="recipe" style="width:auto">
-        <option value="fast">Fast ensemble (3 models, quicker)</option>
-        <option value="default">Full ensemble (8 models, best accuracy)</option>
-      </select>
-      <button class="primary" id="btn-train" onclick="startTrain()">Pack, Upload &amp; Train</button>
-      <span id="train-msg" class="muted"></span>
-    </div>
-    <pre id="train-log" class="log"></pre>
-  </section>
+      <section class="card">
+        <span class="step-num">02 · Train your model</span>
+        <h2>Build your personal speech model</h2>
+        <p class="desc">Packs your local recordings and trains your personal ensemble on GPUs.</p>
+        <div class="seg" role="group" aria-label="Training recipe">
+          <button type="button" class="active" id="rec-fast" onclick="setRecipe('fast')">Fast (3 models)</button>
+          <button type="button" id="rec-default" onclick="setRecipe('default')">Full (8 models, best)</button>
+        </div>
+        <label class="consent-opt" id="consent-box">
+          <input type="checkbox" id="consent_enrollment">
+          <span>
+            <strong>Optional: earn +$5 credit at 500 sentences (+$10 total at 1,000).</strong>
+            Allow Sediment Labs, Inc. to keep your scripted enrollment recordings to improve multi-speaker models.
+            Leave unchecked for private training (uploaded audio is deleted right after training; no bonus credit).
+          </span>
+        </label>
+        <div class="actions">
+          <button type="button" class="cta" id="btn-train" onclick="startTrain()">Train my model</button>
+          <span class="msg" id="train-msg"></span>
+        </div>
+        <pre class="log" id="train-log"></pre>
+      </section>
 
-  <section class="card">
-    <h2>4. Start using Silently</h2>
-    <p>Opens the Live view, Typing Test, and Listen tabs. You can also run <code>silently typer --all</code> in another terminal to type into any app.</p>
-    <div class="row">
-      <button class="primary" onclick="launchLive()">Start Live Mode</button>
-      <span id="live-msg" class="muted"></span>
+      <section class="card">
+        <span class="step-num">03 · Start using Silently</span>
+        <h2>Type by talking with your mouth closed</h2>
+        <p class="desc">Opens Live, Typing Test, and Listen tabs. Run <code class="inline">silently typer --all</code> in another terminal to type into any app.</p>
+        <div class="actions">
+          <button type="button" class="cta" onclick="launchLive()">Launch Silently</button>
+          <span class="msg" id="live-msg"></span>
+        </div>
+      </section>
     </div>
-  </section>
+
+    <!-- Normal wireless microphone mode (always visible, zero code required) -->
+    <div class="section-divider">
+      <section class="card">
+        <span class="step-num">No training needed</span>
+        <h2>Use as a normal microphone</h2>
+        <p class="desc" id="mic-desc">Checking audio setup...</p>
+        <div class="actions">
+          <button type="button" class="cta hidden" id="btn-mic-cable" onclick="startMic('cable')">Use band as microphone</button>
+          <button type="button" class="cta" id="btn-mic-monitor" onclick="startMic('monitor')">Test in headphones</button>
+          <a class="btn-ghost hidden" id="btn-mic-install" href="https://vb-audio.com/Cable/" target="_blank" rel="noopener noreferrer">Install virtual mic</a>
+          <button type="button" class="btn-ghost hidden" id="btn-mic-stop" onclick="stopMic()">Stop mic</button>
+        </div>
+        <p class="msg" id="mic-msg" style="margin-top:0.625rem"></p>
+        <details class="mic-picker">
+          <summary>Choose a specific output device</summary>
+          <div class="actions">
+            <select class="select" id="mic_device"></select>
+            <button type="button" class="btn-ghost" onclick="startMic('selected')">Stream here</button>
+            <button type="button" class="btn-ghost" onclick="loadMicDevices()">Refresh</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- Self-host / Advanced drawer (hidden by default so normal users never see raw fields) -->
+      <details class="advanced" id="advanced-drawer">
+        <summary>
+          <span>Self-host on your own Modal &amp; API keys (Advanced)</span>
+          <span style="font-family:var(--mono);font-size:0.75rem">+</span>
+        </summary>
+        <p class="desc" style="margin-bottom:0.75rem">Run 100% on your own Modal account ($30/mo free GPU credits) and your own Anthropic / Soniox API keys instead of Silently Cloud.</p>
+        <div class="seg" role="group" aria-label="Hosting mode">
+          <button type="button" class="active" id="mode-cloud" onclick="switchMode('cloud')">Silently Cloud</button>
+          <button type="button" id="mode-self" onclick="switchMode('self_hosted')">Self-Hosted</button>
+        </div>
+        <div id="adv-self" class="hidden">
+          <label class="field">Speaker name
+            <input class="field-input" type="text" id="speaker_name" placeholder="e.g. alex">
+          </label>
+          <label class="field">Anthropic API key (saved locally in .env)
+            <input class="field-input" type="password" id="anthropic_key" placeholder="sk-ant-... (leave blank to keep existing)">
+          </label>
+          <label class="field">Custom recognizer URL (optional; leave blank to auto-deploy)
+            <input class="field-input" type="text" id="self_hosted_url" placeholder="https://...modal.run">
+          </label>
+          <div class="actions">
+            <button type="button" class="cta" onclick="saveSelf()">Save self-hosted settings</button>
+            <span class="msg" id="self-msg"></span>
+          </div>
+        </div>
+        <div id="adv-cloud">
+          <label class="field">Custom Cloud endpoint (optional override)
+            <input class="field-input" type="text" id="cloud_url" placeholder="Leave blank for default Silently Cloud">
+          </label>
+          <div class="actions">
+            <button type="button" class="btn-ghost" onclick="saveCloudUrl()">Update endpoint</button>
+            <span class="msg" id="adv-cloud-msg"></span>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
 </main>
 
 <script>
 const $ = (id) => document.getElementById(id);
 let currentMode = "cloud";
+let currentRecipe = "fast";
+let currentSpeaker = "";
+let defaultCloudUrl = "";
 
-function setMode(m) {
+function initTheme() {
+  const saved = localStorage.getItem("silently_setup_theme");
+  const dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  $("theme-btn").textContent = dark ? "Light" : "Dark";
+}
+function toggleTheme() {
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  const next = isDark ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  localStorage.setItem("silently_setup_theme", next);
+  $("theme-btn").textContent = next === "dark" ? "Light" : "Dark";
+}
+initTheme();
+
+function setRecipe(r) {
+  currentRecipe = r;
+  $("rec-fast").classList.toggle("active", r === "fast");
+  $("rec-default").classList.toggle("active", r === "default");
+}
+
+function switchMode(m) {
   currentMode = m;
-  $("tab-cloud").classList.toggle("active", m === "cloud");
-  $("tab-self").classList.toggle("active", m === "self_hosted");
-  $("pane-cloud").classList.toggle("hidden", m !== "cloud");
-  $("pane-self").classList.toggle("hidden", m !== "self_hosted");
+  $("mode-cloud").classList.toggle("active", m === "cloud");
+  $("mode-self").classList.toggle("active", m === "self_hosted");
+  $("adv-cloud").classList.toggle("hidden", m !== "cloud");
+  $("adv-self").classList.toggle("hidden", m !== "self_hosted");
   $("consent-box").classList.toggle("hidden", m !== "cloud");
-  $("btn-train").textContent = m === "cloud" ? "Pack, Upload & Train on Cloud" : "Pack & Train on My Modal";
+  if (m === "self_hosted") {
+    $("card-signin").classList.add("hidden");
+    $("card-account").classList.remove("hidden");
+    $("acct-label").textContent = "Mode";
+    $("acct-balance").textContent = "Self-Hosted";
+    $("acct-badge").textContent = "Own Modal + Keys";
+    $("acct-badge").className = "badge ok";
+    $("acct-meta").innerHTML = "<span>Zero speech data leaves your own accounts.</span>";
+    $("steps-flow").classList.remove("hidden");
+  }
 }
 
 async function api(path, body) {
@@ -215,67 +731,133 @@ async function api(path, body) {
   return data;
 }
 
-async function loadState() {
-  const s = await api("/api/state");
-  setMode(s.config.mode || "cloud");
-  $("cloud_url").value = s.config.cloud_url || "";
-  $("cloud_token").value = s.config.cloud_token || "";
-  $("self_hosted_url").value = s.config.self_hosted_url || "";
-  $("speaker_name").value = s.config.speaker_name || "";
-  $("consent_enrollment").checked = !!s.config.consent_enrollment;
-  $("takes-info").textContent = s.takes_summary;
-  if (s.train_log) $("train-log").textContent = s.train_log;
-  if (s.cloud_status) renderCloud(s.cloud_status);
-  else {
-    const pill = $("status-pill");
-    pill.textContent = s.config.mode === "self_hosted" ? "Self-Hosted" : "Not connected";
-    pill.className = "pill";
-  }
+function renderTakesProgress(n, summary) {
+  $("takes-info").textContent = summary || "Record scripted sentences with the band snug on your throat.";
+  const pct = Math.max(0, Math.min(100, (n / 1000) * 100));
+  $("takes-fill").style.width = pct + "%";
+  $("ms-0").textContent = `${n} recorded`;
+  $("ms-250").classList.toggle("hit", n >= 250);
+  $("ms-500").classList.toggle("hit", n >= 500);
+  $("ms-1000").classList.toggle("hit", n >= 1000);
 }
 
-function renderCloud(cs) {
-  const pill = $("status-pill");
-  if (cs.error) {
-    pill.textContent = "Token error";
-    pill.className = "pill err";
-    $("cloud-info").textContent = cs.error;
+function renderAccount(cs) {
+  if (!cs || cs.error) {
+    $("card-signin").classList.remove("hidden");
+    $("card-account").classList.add("hidden");
+    $("steps-flow").classList.add("hidden");
+    if (cs && cs.error) {
+      $("signin-err").textContent = cs.error;
+      $("signin-err").classList.remove("hidden");
+    }
     return;
   }
+  $("signin-err").classList.add("hidden");
+  $("card-signin").classList.add("hidden");
+  $("card-account").classList.remove("hidden");
+  $("steps-flow").classList.remove("hidden");
+
   const rem = Number(cs.remaining_usd ?? 0).toFixed(2);
-  const ready = cs.ready ? "Model ready" : (cs.training_status || "No model yet");
-  pill.textContent = `${cs.speaker_id} · $${rem} · ${ready}`;
-  pill.className = cs.ready ? "pill ok" : "pill warn";
-  if (!$("speaker_name").value && cs.speaker_id) $("speaker_name").value = cs.speaker_id;
-  $("cloud-info").textContent = `Speaker: ${cs.speaker_id} | Credit left: $${rem} (spent $${Number(cs.spent_usd ?? 0).toFixed(2)}) | Status: ${ready}`;
+  const bonus = Number(cs.data_bonus_usd ?? 0).toFixed(0);
+  const cap = Number(cs.daily_cap_usd ?? 5).toFixed(0);
+  const ready = cs.ready ? "Model ready" : (cs.training_status === "not_started" ? "Not trained yet" : cs.training_status);
+
+  $("acct-label").textContent = "Compute credit remaining";
+  $("acct-balance").textContent = `$${rem}`;
+  $("acct-badge").textContent = ready;
+  $("acct-badge").className = cs.ready ? "badge ok" : "badge";
+  $("acct-meta").innerHTML =
+    `<span>Speaker <strong>${cs.speaker_id}</strong></span>` +
+    `<span>Daily cap <strong>$${cap}/day</strong></span>` +
+    `<span>Data bonus <strong>$${bonus} / $10</strong></span>`;
+
+  if (cs.speaker_id) {
+    currentSpeaker = cs.speaker_id;
+    $("speaker_name").value = cs.speaker_id;
+  }
 }
 
-async function saveAndVerify() {
-  $("cloud-msg").textContent = "Verifying...";
+async function loadState() {
+  try {
+    const s = await api("/api/state");
+    defaultCloudUrl = s.config.cloud_url || "";
+    $("cloud_url").value = s.config.custom_cloud_url || "";
+    $("self_hosted_url").value = s.config.self_hosted_url || "";
+    $("speaker_name").value = s.config.speaker_name || "";
+    currentSpeaker = s.config.speaker_name || "";
+    $("consent_enrollment").checked = !!s.config.consent_enrollment;
+    renderTakesProgress(s.takes_count || 0, s.takes_summary);
+    if (s.train_log) $("train-log").textContent = s.train_log;
+
+    switchMode(s.config.mode || "cloud");
+    if ((s.config.mode || "cloud") === "cloud") {
+      if (s.config.cloud_token) $("code-input").value = s.config.cloud_token;
+      renderAccount(s.cloud_status);
+    }
+  } catch (e) {
+    $("signin-err").textContent = e.message;
+    $("signin-err").classList.remove("hidden");
+  }
+}
+
+async function signInCode() {
+  const code = $("code-input").value.trim();
+  if (!code) return;
+  $("btn-signin").disabled = true;
+  $("btn-signin").textContent = "Checking...";
+  $("signin-err").classList.add("hidden");
   try {
     const res = await api("/api/config", {
       mode: "cloud",
-      cloud_url: $("cloud_url").value.trim(),
-      cloud_token: $("cloud_token").value.trim(),
-      speaker_name: $("speaker_name").value.trim(),
-      consent_enrollment: $("consent_enrollment").checked,
+      cloud_url: $("cloud_url").value.trim() || defaultCloudUrl,
+      cloud_token: code,
     });
-    renderCloud(res.cloud_status || { error: "Saved (enter URL and token to verify)" });
-    $("cloud-msg").textContent = res.cloud_status && !res.cloud_status.error ? "Verified!" : "Saved";
-    refreshTakes();
+    if (res.cloud_status && !res.cloud_status.error) {
+      renderAccount(res.cloud_status);
+      refreshTakes();
+    } else {
+      $("signin-err").textContent = (res.cloud_status && res.cloud_status.error) || "Invalid access code.";
+      $("signin-err").classList.remove("hidden");
+    }
   } catch (e) {
-    $("cloud-msg").textContent = e.message;
+    $("signin-err").textContent = e.message;
+    $("signin-err").classList.remove("hidden");
+  } finally {
+    $("btn-signin").disabled = false;
+    $("btn-signin").textContent = "Continue";
+  }
+}
+
+function switchCode() {
+  $("card-account").classList.add("hidden");
+  $("steps-flow").classList.add("hidden");
+  $("card-signin").classList.remove("hidden");
+  $("code-input").focus();
+  $("code-input").select();
+}
+
+async function saveCloudUrl() {
+  try {
+    const val = $("cloud_url").value.trim();
+    await api("/api/config", { mode: "cloud", cloud_url: val || defaultCloudUrl });
+    $("adv-cloud-msg").textContent = val ? "Custom endpoint saved." : "Reset to default.";
+    loadState();
+  } catch (e) {
+    $("adv-cloud-msg").textContent = e.message;
   }
 }
 
 async function saveSelf() {
   $("self-msg").textContent = "Saving...";
   try {
+    const spk = $("speaker_name").value.trim();
     await api("/api/config", {
       mode: "self_hosted",
       self_hosted_url: $("self_hosted_url").value.trim(),
-      speaker_name: $("speaker_name").value.trim(),
+      speaker_name: spk,
       anthropic_key: $("anthropic_key").value.trim(),
     });
+    currentSpeaker = spk;
     $("anthropic_key").value = "";
     $("self-msg").textContent = "Saved!";
     loadState();
@@ -285,39 +867,51 @@ async function saveSelf() {
 }
 
 async function refreshTakes() {
-  const name = $("speaker_name").value.trim();
+  const name = currentSpeaker || $("speaker_name").value.trim();
   const s = await api("/api/takes?speaker=" + encodeURIComponent(name));
-  $("takes-info").textContent = s.summary;
+  renderTakesProgress(s.count || 0, s.summary);
 }
 
 async function launchEnroll() {
-  const name = $("speaker_name").value.trim();
-  if (!name) { $("enroll-msg").textContent = "Enter a speaker name first."; return; }
-  $("enroll-msg").textContent = "Starting enrollment server...";
+  const name = currentSpeaker || $("speaker_name").value.trim();
+  if (!name) {
+    $("enroll-msg").textContent = "Set your speaker name in Self-Host / Advanced first.";
+    $("enroll-msg").className = "msg err";
+    return;
+  }
+  $("enroll-msg").textContent = "Opening voice setup...";
+  $("enroll-msg").className = "msg";
   try {
     const r = await api("/api/launch/enroll", { speaker: name });
-    $("enroll-msg").textContent = "Opened " + r.url;
+    $("enroll-msg").textContent = "Opened at " + r.url;
+    $("enroll-msg").className = "msg ok";
     window.open(r.url, "_blank");
   } catch (e) {
     $("enroll-msg").textContent = e.message;
+    $("enroll-msg").className = "msg err";
   }
 }
 
 async function startTrain() {
-  const name = $("speaker_name").value.trim();
-  const consent = $("consent_enrollment").checked;
-  if (!name) { $("train-msg").textContent = "Enter a speaker name first."; return; }
+  const name = currentSpeaker || $("speaker_name").value.trim();
+  if (!name) {
+    $("train-msg").textContent = "Sign in with your access code first.";
+    $("train-msg").className = "msg err";
+    return;
+  }
   $("btn-train").disabled = true;
-  $("train-msg").textContent = "Starting...";
+  $("train-msg").textContent = "Packing & starting...";
+  $("train-msg").className = "msg";
   try {
     await api("/api/train", {
       speaker: name,
-      consent,
-      recipe: $("recipe").value,
+      consent: $("consent_enrollment").checked,
+      recipe: currentRecipe,
     });
     pollTrain();
   } catch (e) {
     $("train-msg").textContent = e.message;
+    $("train-msg").className = "msg err";
     $("btn-train").disabled = false;
   }
 }
@@ -337,19 +931,50 @@ async function pollTrain() {
 }
 
 async function launchLive() {
-  $("live-msg").textContent = "Starting Live view...";
+  $("live-msg").textContent = "Launching...";
+  $("live-msg").className = "msg";
   try {
     const r = await api("/api/launch/live", {});
     $("live-msg").textContent = "Opening " + r.url;
+    $("live-msg").className = "msg ok";
     setTimeout(() => { window.open(r.url, "_blank"); }, 1200);
   } catch (e) {
     $("live-msg").textContent = e.message;
+    $("live-msg").className = "msg err";
+  }
+}
+
+let virtualCableIdx = null;
+let micPlatform = "";
+
+async function detectBand(scanBle) {
+  const pill = $("band-pill");
+  pill.className = "band-pill scanning";
+  $("band-label").textContent = scanBle ? "Scanning USB & Bluetooth..." : "Detecting band...";
+  try {
+    const r = await api("/api/band/detect" + (scanBle ? "?ble=1" : ""));
+    if (r.found) {
+      pill.className = "band-pill ok";
+      $("band-label").textContent = r.label;
+      return;
+    }
+    if (!scanBle) {
+      // No USB band plugged in; automatically try a quick Bluetooth scan on open
+      return detectBand(true);
+    }
+    pill.className = "band-pill";
+    $("band-label").textContent = "Find band";
+  } catch (e) {
+    pill.className = "band-pill";
+    $("band-label").textContent = "Find band";
   }
 }
 
 async function loadMicDevices() {
   try {
     const r = await api("/api/mic/devices");
+    virtualCableIdx = r.virtual_index;
+    micPlatform = r.platform || "";
     const sel = $("mic_device");
     sel.innerHTML = "";
     for (const d of r.devices) {
@@ -358,9 +983,21 @@ async function loadMicDevices() {
       opt.textContent = (d.virtual ? "[Virtual Mic] " : "") + d.name + " (" + d.hostapi + ")";
       sel.appendChild(opt);
     }
-    if (r.virtual_index !== null && r.virtual_index !== undefined) {
-      sel.value = String(r.virtual_index);
+    if (virtualCableIdx !== null && virtualCableIdx !== undefined) {
+      sel.value = String(virtualCableIdx);
     }
+    const hasCable = virtualCableIdx !== null && virtualCableIdx !== undefined;
+    const isMac = micPlatform === "darwin";
+    $("btn-mic-cable").classList.toggle("hidden", !hasCable);
+    $("btn-mic-install").classList.toggle("hidden", hasCable);
+    $("btn-mic-install").href = isMac ? "https://existential.audio/blackhole/" : "https://vb-audio.com/Cable/";
+    $("btn-mic-install").textContent = isMac ? "Install BlackHole 2ch" : "Install VB-Cable";
+    $("btn-mic-monitor").className = hasCable ? "btn-ghost" : "cta";
+    $("mic-desc").textContent = hasCable
+      ? `Virtual mic cable detected. Click once to stream your band as a normal microphone in Zoom, Discord, voice notes, or any dictation app.`
+      : (isMac
+        ? "Install free BlackHole 2ch (brew install blackhole-2ch) so any Mac app sees your band as a regular microphone, or test in your headphones now."
+        : "Install free VB-Cable once so any Windows app sees your band as a regular microphone, or test in your headphones now.");
     renderMic(r.status);
   } catch (e) {
     $("mic-msg").textContent = e.message;
@@ -369,32 +1006,39 @@ async function loadMicDevices() {
 
 function renderMic(st) {
   if (!st) return;
-  $("btn-mic-start").classList.toggle("hidden", !!st.running);
-  $("btn-mic-stop").classList.toggle("hidden", !st.running);
-  if (st.error) $("mic-msg").textContent = "Error: " + st.error;
-  else if (st.running) $("mic-msg").textContent = "Streaming live to " + st.device + " (pick its virtual mic input in any app)";
-  else $("mic-msg").textContent = "";
+  const on = !!st.running;
+  const hasCable = virtualCableIdx !== null && virtualCableIdx !== undefined;
+  $("btn-mic-cable").classList.toggle("hidden", on || !hasCable);
+  $("btn-mic-monitor").classList.toggle("hidden", on);
+  $("btn-mic-stop").classList.toggle("hidden", !on);
+  if (st.error) { $("mic-msg").textContent = "Error: " + st.error; $("mic-msg").className = "msg err"; }
+  else if (on) { $("mic-msg").textContent = "Streaming live to " + st.device; $("mic-msg").className = "msg ok"; }
+  else { $("mic-msg").textContent = ""; $("mic-msg").className = "msg"; }
 }
 
-async function startMic() {
+async function startMic(mode) {
   $("mic-msg").textContent = "Connecting to band...";
+  $("mic-msg").className = "msg";
   try {
-    const st = await api("/api/mic/start", { device: $("mic_device").value });
-    renderMic(st);
+    const payload = mode === "monitor"
+      ? { monitor: true }
+      : (mode === "cable" && virtualCableIdx !== null ? { device: String(virtualCableIdx) } : { device: $("mic_device").value });
+    renderMic(await api("/api/mic/start", payload));
   } catch (e) {
     $("mic-msg").textContent = e.message;
+    $("mic-msg").className = "msg err";
   }
 }
 
 async function stopMic() {
   try {
-    const st = await api("/api/mic/stop", {});
-    renderMic(st);
+    renderMic(await api("/api/mic/stop", {}));
   } catch (e) {
     $("mic-msg").textContent = e.message;
   }
 }
 
+detectBand(false);
 loadState();
 loadMicDevices();
 </script>
