@@ -15,7 +15,7 @@
     --night: #0c0c0e;
     --night-line: #232328;
     --night-soft: #9c9ca3;
-    --good: #16a34a;
+    --good: #0f766e;
     --err: #dc2626;
     --sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
     --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -30,7 +30,7 @@
     --night: #141518;
     --night-line: #272930;
     --night-soft: #9b9ba2;
-    --good: #4ade80;
+    --good: #2dd4bf;
     --err: #f87171;
   }
 
@@ -79,34 +79,31 @@
   .header-right {
     display: inline-flex;
     align-items: center;
-    gap: 0.875rem;
+    gap: 1.125rem;
   }
-  .band-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    height: 2rem;
-    padding: 0 0.75rem;
-    border-radius: 999px;
-    border: 1px solid var(--hairline);
-    background: var(--surface);
+  .band-bar {
+    margin-top: 0.875rem;
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    font: 400 0.8125rem / 1.4 var(--mono);
     color: var(--ink-soft);
-    font: 500 0.75rem / 1 var(--mono);
+  }
+  .band-bar .found {
+    color: var(--good);
+    font-weight: 500;
+  }
+  .band-rescan {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: 500 0.8125rem / 1.4 var(--sans);
+    color: var(--ink-soft);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
     cursor: pointer;
-    transition: border-color 140ms ease, color 140ms ease;
   }
-  .band-pill:hover { border-color: var(--ink); color: var(--ink); }
-  .band-pill.ok { border-color: color-mix(in srgb, var(--good) 45%, var(--hairline)); color: var(--ink); }
-  .band-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    background: var(--ink-soft);
-    flex-shrink: 0;
-  }
-  .band-pill.ok .band-dot { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 22%, transparent); }
-  .band-pill.scanning .band-dot { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
-  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+  .band-rescan:hover { color: var(--ink); }
   .mic-picker {
     margin-top: 0.75rem;
     font-size: 0.8125rem;
@@ -510,10 +507,6 @@
       <span>Silently</span>
     </a>
     <div class="header-right">
-      <button type="button" class="band-pill scanning" id="band-pill" onclick="detectBand(true)" title="Click to scan USB and Bluetooth for your Silently band">
-        <span class="band-dot"></span>
-        <span id="band-label">Detecting band...</span>
-      </button>
       <a class="header-link" href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">Dashboard</a>
       <button type="button" class="header-link" id="theme-btn" onclick="toggleTheme()">Dark</button>
     </div>
@@ -525,6 +518,10 @@
     <div class="hero-head">
       <h1>Set up your band.</h1>
       <p>Enter your 6-character access code for closed-mouth speech, or skip straight to normal wireless microphone mode below.</p>
+      <div class="band-bar">
+        <span id="band-label">Checking for band...</span>
+        <button type="button" class="band-rescan" id="band-rescan" onclick="detectBand()">Rescan</button>
+      </div>
     </div>
 
     <!-- Signed-out card: single clean access code entry -->
@@ -976,21 +973,22 @@ let virtualCableIdx = null;
 let micPlatform = "";
 
 async function detectBand() {
-  const pill = $("band-pill");
-  pill.className = "band-pill scanning";
+  $("band-label").className = "";
   $("band-label").textContent = "Scanning Bluetooth...";
+  $("band-rescan").disabled = true;
   try {
     const r = await api("/api/band/detect?ble=1");
     if (r.found) {
-      pill.className = "band-pill ok";
-      $("band-label").textContent = r.label;
-      return;
+      const via = r.link === "ble" ? "Bluetooth" : `USB (${r.detail})`;
+      $("band-label").className = "found";
+      $("band-label").textContent = `Band found: ${via}`;
+    } else {
+      $("band-label").textContent = "No band found (power it on or plug in)";
     }
-    pill.className = "band-pill";
-    $("band-label").textContent = "Find band";
   } catch (e) {
-    pill.className = "band-pill";
-    $("band-label").textContent = "Find band";
+    $("band-label").textContent = "No band found";
+  } finally {
+    $("band-rescan").disabled = false;
   }
 }
 
