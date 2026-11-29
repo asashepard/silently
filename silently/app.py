@@ -406,7 +406,12 @@ def serve_setup(port: int = 8780, open_browser: bool = True, fake: bool = False)
                         return
                     if "cloud_url" in body and body["cloud_url"]:
                         cu = str(body["cloud_url"]).strip()
-                        if not (cu.startswith("https://") or cu.startswith("http://127.0.0.1") or cu.startswith("http://localhost")):
+                        parsed_cu = urlsplit(cu)
+                        valid_cu = (
+                            (parsed_cu.scheme == "https" and bool(parsed_cu.hostname))
+                            or (parsed_cu.scheme == "http" and parsed_cu.hostname in ("127.0.0.1", "localhost"))
+                        )
+                        if not valid_cu:
                             self.send_json({"error": "Cloud URL must use https:// (or http://localhost for local dev)."}, 400)
                             return
                     if body.get("anthropic_key"):
