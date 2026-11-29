@@ -215,7 +215,7 @@ class MicBridge:
         hw_gain: int = 40,
         gain_db: float = 0.0,
         hp_hz: float = 80.0,
-        link: str = "auto",
+        link: str = "ble",
         port: str | None = None,
         fake: bool = False,
         disable_imu: bool = True,
@@ -382,7 +382,7 @@ def main(argv: list[str] | None = None):
     ap.add_argument("--hw-gain", type=int, default=40, help="board PDM gain 0..80 in 0.5 dB steps (40 = 0 dB, default 40)")
     ap.add_argument("--gain-db", type=float, default=0.0, help="extra digital gain in dB (default 0.0)")
     ap.add_argument("--hp", type=float, default=80.0, help="high-pass filter cutoff in Hz to cut thumps (0 to disable, default 80)")
-    ap.add_argument("--link", choices=("auto", "usb", "ble"), default="auto", help="board connection type")
+    ap.add_argument("--link", choices=("ble", "usb", "auto"), default="ble", help="board connection type (default: ble)")
     ap.add_argument("--port", default=None, help="explicit serial port (e.g. COM14)")
     ap.add_argument("--fake", action="store_true", help="use simulated band for testing")
     a = ap.parse_args(argv)

@@ -536,6 +536,9 @@
       </form>
       <p class="drop-hint" id="signin-hint">Enter the 6-character code emailed with your band. Includes GPU training, live speech, voice check, and Listen mode with zero extra keys.</p>
       <p class="drop-err hidden" id="signin-err"></p>
+      <div class="drop-links">
+        <button type="button" class="drop-link" onclick="chooseMode('self_hosted')">Or self-host on your own Modal + keys &rarr;</button>
+      </div>
     </section>
 
     <!-- Signed-in summary card -->
@@ -548,10 +551,11 @@
         <span class="badge" id="acct-badge">Not trained yet</span>
       </div>
       <div class="drop-meta" id="acct-meta"></div>
-      <div class="drop-links">
+      <div class="drop-links" id="acct-links">
         <a class="drop-link" href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">Open Dashboard &amp; top up &rarr;</a>
         <button type="button" class="drop-link" onclick="loadState()">Refresh</button>
         <button type="button" class="drop-link" onclick="switchCode()">Switch code</button>
+        <button type="button" class="drop-link" onclick="chooseMode('self_hosted')">Use self-hosted</button>
       </div>
     </section>
 
@@ -644,8 +648,8 @@
         </summary>
         <p class="desc" style="margin-bottom:0.75rem">Run 100% on your own Modal account ($30/mo free GPU credits) and your own Anthropic / Soniox API keys instead of Silently Cloud.</p>
         <div class="seg" role="group" aria-label="Hosting mode">
-          <button type="button" class="active" id="mode-cloud" onclick="switchMode('cloud')">Silently Cloud</button>
-          <button type="button" id="mode-self" onclick="switchMode('self_hosted')">Self-Hosted</button>
+          <button type="button" class="active" id="mode-cloud" onclick="chooseMode('cloud')">Silently Cloud</button>
+          <button type="button" id="mode-self" onclick="chooseMode('self_hosted')">Self-Hosted</button>
         </div>
         <div id="adv-self" class="hidden">
           <label class="field">Speaker name
@@ -682,6 +686,7 @@ let currentMode = "cloud";
 let currentRecipe = "fast";
 let currentSpeaker = "";
 let defaultCloudUrl = "";
+let lastCloudStatus = null;
 
 function initTheme() {
   const saved = localStorage.getItem("silently_setup_theme");
@@ -704,7 +709,7 @@ function setRecipe(r) {
   $("rec-default").classList.toggle("active", r === "default");
 }
 
-function switchMode(m) {
+function applyModeUI(m) {
   currentMode = m;
   $("mode-cloud").classList.toggle("active", m === "cloud");
   $("mode-self").classList.toggle("active", m === "self_hosted");
@@ -718,8 +723,32 @@ function switchMode(m) {
     $("acct-balance").textContent = "Self-Hosted";
     $("acct-badge").textContent = "Own Modal + Keys";
     $("acct-badge").className = "badge ok";
-    $("acct-meta").innerHTML = "<span>Zero speech data leaves your own accounts.</span>";
+    $("acct-meta").innerHTML = "<span>Running on your own Modal and API keys.</span>";
+    $("acct-links").innerHTML =
+      `<button type="button" class="drop-link" onclick="chooseMode('cloud')">Switch to Silently Cloud &rarr;</button>` +
+      `<button type="button" class="drop-link" onclick="$('advanced-drawer').open = true; $('advanced-drawer').scrollIntoView({behavior:'smooth'});">Edit self-hosted keys</button>`;
     $("steps-flow").classList.remove("hidden");
+  } else {
+    $("acct-links").innerHTML =
+      `<a class="drop-link" href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">Open Dashboard &amp; top up &rarr;</a>` +
+      `<button type="button" class="drop-link" onclick="loadState()">Refresh</button>` +
+      `<button type="button" class="drop-link" onclick="switchCode()">Switch code</button>` +
+      `<button type="button" class="drop-link" onclick="chooseMode('self_hosted')">Use self-hosted</button>`;
+    renderAccount(lastCloudStatus);
+  }
+}
+
+async function chooseMode(m) {
+  applyModeUI(m);
+  if (m === "self_hosted") {
+    $("advanced-drawer").open = true;
+  }
+  try {
+    const res = await api("/api/config", { mode: m });
+    lastCloudStatus = res.cloud_status || null;
+    if (m === "cloud") renderAccount(lastCloudStatus);
+  } catch (e) {
+    // Keep UI state even if save fails
   }
 }
 
@@ -789,11 +818,9 @@ async function loadState() {
     renderTakesProgress(s.takes_count || 0, s.takes_summary);
     if (s.train_log) $("train-log").textContent = s.train_log;
 
-    switchMode(s.config.mode || "cloud");
-    if ((s.config.mode || "cloud") === "cloud") {
-      if (s.config.cloud_token) $("code-input").value = s.config.cloud_token;
-      renderAccount(s.cloud_status);
-    }
+    lastCloudStatus = s.cloud_status || null;
+    if (s.config.cloud_token) $("code-input").value = s.config.cloud_token;
+    applyModeUI(s.config.mode || "cloud");
   } catch (e) {
     $("signin-err").textContent = e.message;
     $("signin-err").classList.remove("hidden");
@@ -813,7 +840,8 @@ async function signInCode() {
       cloud_token: code,
     });
     if (res.cloud_status && !res.cloud_status.error) {
-      renderAccount(res.cloud_status);
+      lastCloudStatus = res.cloud_status;
+      applyModeUI("cloud");
       refreshTakes();
     } else {
       $("signin-err").textContent = (res.cloud_status && res.cloud_status.error) || "Invalid access code.";
@@ -947,20 +975,16 @@ async function launchLive() {
 let virtualCableIdx = null;
 let micPlatform = "";
 
-async function detectBand(scanBle) {
+async function detectBand() {
   const pill = $("band-pill");
   pill.className = "band-pill scanning";
-  $("band-label").textContent = scanBle ? "Scanning USB & Bluetooth..." : "Detecting band...";
+  $("band-label").textContent = "Scanning Bluetooth...";
   try {
-    const r = await api("/api/band/detect" + (scanBle ? "?ble=1" : ""));
+    const r = await api("/api/band/detect?ble=1");
     if (r.found) {
       pill.className = "band-pill ok";
       $("band-label").textContent = r.label;
       return;
-    }
-    if (!scanBle) {
-      // No USB band plugged in; automatically try a quick Bluetooth scan on open
-      return detectBand(true);
     }
     pill.className = "band-pill";
     $("band-label").textContent = "Find band";
@@ -1038,7 +1062,7 @@ async function stopMic() {
   }
 }
 
-detectBand(false);
+detectBand();
 loadState();
 loadMicDevices();
 </script>

@@ -387,9 +387,12 @@ class Board:
     JUMP_SAMPLES = RATE * 60      # an audio frame this far from the stream needs the next frame to agree (_handle)
     RESTART_SAMPLES = RATE * 10   # ...unless it's near zero: the board restarted
 
-    def __init__(self, port=None, fake=False, ser=None, link="auto", name=""):
-        if ser is None and not fake and link == "auto":
-            link = "usb" if port or find_port() else "ble"
+    def __init__(self, port=None, fake=False, ser=None, link="ble", name=""):
+        if ser is None and not fake:
+            if port and link == "ble":
+                link = "usb"
+            elif link == "auto":
+                link = "usb" if port or find_port() else "ble"
         # wireless: gaps mean the link is catching up (Bluetooth, or a phone relaying it): wait, don't quit
         self.wireless = (ser is None and not fake and link == "ble") or getattr(ser, "wireless", False)
         self.ser = ser or (FakeBoard() if fake else BleLink(name) if self.wireless else open_serial(port))
@@ -1105,7 +1108,7 @@ def main():
     common.add_argument("--port", help="serial port, e.g. COM5 (found automatically)")
     common.add_argument("--fake", action="store_true", help="use a simulated board")
     common.add_argument("--ble-name", default="", help="Bluetooth device name override (default: silently)")
-    common.add_argument("--link", choices=("auto", "usb", "ble"), default="auto",
+    common.add_argument("--link", choices=("ble", "usb", "auto"), default="ble",
                         help="auto (default): USB if the board is plugged in with data, else Bluetooth")
     common.add_argument("--gain", type=int, default=40, help="mic gain 0-80, 40 = 0 dB (default 40)")
     common.add_argument("--out", default=TAKES_DIR, help="output folder (default data/takes)")

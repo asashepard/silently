@@ -352,7 +352,7 @@ def main():
     ap.add_argument("--port", help="board serial port (auto-detected)")
     ap.add_argument("--fake", action="store_true", help="simulated board")
     ap.add_argument("--ble-name", default="", help="Bluetooth device name override (default: silently)")
-    ap.add_argument("--link", choices=("auto", "usb", "ble"), default="auto")
+    ap.add_argument("--link", choices=("ble", "usb", "auto"), default="ble")
     ap.add_argument("--gain", type=int, default=40)
     ap.add_argument("--device", help="sound output device for the Listen tab (default: system default)")
     ap.add_argument("--no-browser", action="store_true", help="don't open the page automatically")

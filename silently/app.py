@@ -20,26 +20,16 @@ from silently.train import speaker_data
 SETUP_HTML = os.path.join(STATIC_DIR, "setup.html")
 
 
-def detect_band(scan_ble: bool = False) -> dict:
-    """Detect a Silently band over USB (instant) and optionally Bluetooth LE (~3 s)."""
-    try:
-        from serial.tools import list_ports
-
-        for p in list_ports.comports():
-            if p.vid == board.SEEED_VID and p.pid == board.APP_PID:
-                return {"found": True, "link": "usb", "detail": p.device, "label": f"Band connected · USB ({p.device})"}
-            if p.vid == board.SEEED_VID and p.pid == board.BOOTLOADER_PID:
-                return {"found": False, "link": "bootloader", "detail": p.device, "label": f"Band in bootloader mode ({p.device})"}
-    except Exception:
-        pass
-
+def detect_band(scan_ble: bool = True) -> dict:
+    """Detect a Silently band over Bluetooth LE first (default), falling back to USB serial."""
+    ble_err = ""
     if scan_ble:
         try:
             import asyncio
             from bleak import BleakScanner
 
             async def _scan():
-                devs = await BleakScanner.discover(timeout=3.0)
+                devs = await BleakScanner.discover(timeout=2.5)
                 for d in devs:
                     if (d.name or "").strip().lower() == board.BLE_NAME.lower():
                         return d
@@ -47,11 +37,25 @@ def detect_band(scan_ble: bool = False) -> dict:
 
             found = asyncio.run(_scan())
             if found is not None:
-                return {"found": True, "link": "ble", "detail": found.address, "label": "Band found · Bluetooth"}
+                return {"found": True, "link": "ble", "detail": found.address, "label": "Band ready · Bluetooth"}
         except Exception as e:
-            return {"found": False, "link": "none", "detail": "", "label": "No band detected", "error": str(e)}
+            ble_err = str(e)
 
-    return {"found": False, "link": "none", "detail": "", "label": "No band detected"}
+    try:
+        from serial.tools import list_ports
+
+        for p in list_ports.comports():
+            if p.vid == board.SEEED_VID and p.pid == board.APP_PID:
+                return {"found": True, "link": "usb", "detail": p.device, "label": f"Band plugged in · USB ({p.device})"}
+            if p.vid == board.SEEED_VID and p.pid == board.BOOTLOADER_PID:
+                return {"found": False, "link": "bootloader", "detail": p.device, "label": f"Band in bootloader mode ({p.device})"}
+    except Exception:
+        pass
+
+    out = {"found": False, "link": "none", "detail": "", "label": "Find band"}
+    if ble_err:
+        out["error"] = ble_err
+    return out
 
 
 def count_takes(speaker: str) -> tuple[int, str]:
@@ -307,7 +311,7 @@ def serve_setup(port: int = 8780, open_browser: bool = True, fake: bool = False)
                 return
             if parsed.path == "/api/band/detect":
                 qs = parse_qs(parsed.query)
-                scan_ble = qs.get("ble", ["0"])[0] in ("1", "true", "yes")
+                scan_ble = qs.get("ble", ["1"])[0] not in ("0", "false", "no")
                 self.send_json(detect_band(scan_ble=scan_ble))
                 return
             if parsed.path == "/api/mic/devices":
