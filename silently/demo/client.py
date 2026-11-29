@@ -401,7 +401,7 @@ class SilentASR:
             t0 = time.monotonic()
             notes = self.memory.for_request() if self.memory else None
             if spec is None:
-                call = asyncio.ensure_future(asyncio.to_thread(recognize, self.url, pcm, 180, line, notes))
+                call = asyncio.ensure_future(asyncio.to_thread(recognize, self.url, pcm, 180, line, notes, None, self.token))
             else:  # (SILENTLY_SPECULATE: its decode is already on the GPU, started during the pause)
                 call = asyncio.ensure_future(asyncio.to_thread(self._call, pcm, line, notes, spec["task"]))
             # the next sentence may go once the GPU has answered (Claude settles this one meanwhile)

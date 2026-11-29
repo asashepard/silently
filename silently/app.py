@@ -136,7 +136,7 @@ class HubState:
                     if not cfg.get("cloud_url") or not cfg.get("cloud_token"):
                         raise RuntimeError("Configure Silently Cloud URL and Kit Token first.")
                     self.train_status = "uploading"
-                    self.log("Uploading consented enrollment dataset to Silently Cloud...")
+                    self.log("Uploading consented enrollment dataset to Silently Cloud..." if consent else "Uploading enrollment dataset for private training on Silently Cloud...")
                     res = cloud_upload_enrollment(cfg["cloud_url"], cfg["cloud_token"], speaker, npz_path, consent=consent, recipe=recipe)
                     self.log(f"Upload complete! Cloud training started: {json.dumps(res)}")
                     self.train_status = "training on cloud"
@@ -186,14 +186,23 @@ class HubState:
 
     def launch_enroll(self, speaker: str) -> str:
         speaker = re.sub(r"[^a-z0-9]+", "", speaker.lower())
+        if not speaker:
+            raise RuntimeError("Enter a speaker name (or sign in with your access code) first.")
         config.save({"speaker_name": speaker})
         old = self.procs.get("enroll")
         if old and old.poll() is None:
-            return "http://127.0.0.1:8771/"
+            if getattr(self, "_enroll_speaker", "") == speaker:
+                return "http://127.0.0.1:8771/"
+            old.terminate()
+            try:
+                old.wait(timeout=2)
+            except Exception:
+                pass
         cmd = [sys.executable, "-m", "silently.enroll.enroll", speaker, "--no-browser"]
         if self.fake:
             cmd.append("--fake")
         self.procs["enroll"] = subprocess.Popen(cmd)
+        self._enroll_speaker = speaker
         time.sleep(0.8)
         return "http://127.0.0.1:8771/"
 

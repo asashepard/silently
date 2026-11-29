@@ -475,7 +475,12 @@ class Session:
             self.save_state()
 
 
-PAGE = open(os.path.join(STATIC_DIR, "enroll.html"), encoding="utf-8").read
+PAGE_PATH = os.path.join(STATIC_DIR, "enroll.html")
+
+
+def load_page() -> str:
+    with open(PAGE_PATH, encoding="utf-8") as f:
+        return f.read()
 
 
 def serve(sess, port, browser):
@@ -494,7 +499,7 @@ def serve(sess, port, browser):
 
         def do_GET(self):
             if self.path.split("?")[0] == "/":
-                self.reply(PAGE(), "text/html")
+                self.reply(load_page(), "text/html")
             else:
                 self.reply(json.dumps(sess.status()))
 

@@ -362,6 +362,7 @@
     background: var(--bg);
     color: var(--ink);
     font: 500 0.875rem / 1 var(--sans);
+    text-decoration: none;
     cursor: pointer;
     transition: border-color 140ms ease;
   }
@@ -485,6 +486,8 @@
   details.advanced summary::-webkit-details-marker { display: none; }
   details.advanced summary:hover { color: var(--ink); }
   details.advanced[open] summary { margin-bottom: 0.75rem; color: var(--ink); }
+  details.advanced summary::after { content: "+"; font-family: var(--mono); font-size: 0.85rem; }
+  details.advanced[open] summary::after { content: "-"; }
 
   code.inline {
     font: 500 0.8125rem / 1 var(--mono);
@@ -641,7 +644,6 @@
       <details class="advanced" id="advanced-drawer">
         <summary>
           <span>Self-host on your own Modal &amp; API keys (Advanced)</span>
-          <span style="font-family:var(--mono);font-size:0.75rem">+</span>
         </summary>
         <p class="desc" style="margin-bottom:0.75rem">Run 100% on your own Modal account ($30/mo free GPU credits) and your own Anthropic / Soniox API keys instead of Silently Cloud.</p>
         <div class="seg" role="group" aria-label="Hosting mode">
@@ -687,7 +689,7 @@ let lastCloudStatus = null;
 
 function initTheme() {
   const saved = localStorage.getItem("silently_setup_theme");
-  const dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = saved === "dark";
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
   $("theme-btn").textContent = dark ? "Light" : "Dark";
 }

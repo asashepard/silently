@@ -10,7 +10,7 @@ CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 DEFAULTS = {
     "mode": "cloud",            # "cloud" (Silently Cloud kit token) or "self_hosted" (BYO Modal + Anthropic)
     "cloud_url": "https://asa-40821--silently-cloud-api.us-east.modal.run",
-    "cloud_token": "",          # personal kit token (sl_...)
+    "cloud_token": "",          # 6-character Silently Cloud access code
     "speaker_name": "",         # speaker label used in data/takes/manifest.tsv
     "consent_enrollment": False,
     "consent_at": "",

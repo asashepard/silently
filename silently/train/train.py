@@ -183,7 +183,9 @@ def main():
 
     out_dir = f"{M}/runs/lab/{a.tag}"
     os.makedirs(out_dir, exist_ok=True)
-    d = dict(np.load(os.environ.get("SILENTLY_DATA", f"{M}/runs/lab/data.npz"), allow_pickle=True))  # all read now: lab/prep.py may replace the file during a run
+    from silently.train.speaker_data import load_dataset
+    data_path = os.environ.get("SILENTLY_DATA", f"{M}/runs/lab/data.npz")
+    d = load_dataset(data_path, allow_legacy_pickle=not os.environ.get("SILENTLY_NO_PICKLE"))
     texts, splits, labels = list(d["text"]), list(d["split"]), list(d["label"])
     audios = [prepare(x, a.trim) for x in d["audio"]]
     extra = set(a.extra.split(",")) - {""}
