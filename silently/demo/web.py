@@ -52,8 +52,12 @@ async def serve(args):
         player = state["player"]
         if not player or not text:
             return
-        if listen["tts"] is None:
-            listen["tts"] = TTS()
+        try:
+            if listen["tts"] is None:
+                listen["tts"] = TTS()
+        except (Exception, SystemExit) as e:
+            emit({"type": "error", "text": f"couldn't start TTS: {e or type(e).__name__}"})
+            return
         listen["n"] += 1
         sid, loop = f"listen{listen['n']}", asyncio.get_running_loop()
         player.open(sid)
@@ -61,7 +65,7 @@ async def serve(args):
         try:
             async for pcm in listen["tts"].stream(text, LISTEN_VOICE, "en"):
                 player.add(sid, pcm)
-        except Exception as e:
+        except (Exception, SystemExit) as e:
             emit({"type": "error", "text": f"couldn't speak it: {e or type(e).__name__}"})
         finally:
             player.mark(sid, lambda: loop.call_soon_threadsafe(emit, {"type": "speaking", "on": False}))
@@ -235,7 +239,7 @@ async def serve(args):
             topic = parse_qs(urlsplit(request.path).query).get("topic", ["mixed"])[0]
             try:
                 body, code = json.dumps({"sentences": await asyncio.to_thread(importlib.reload(typing_text).passage, topic)}), 200
-            except Exception as e:
+            except (Exception, SystemExit) as e:
                 body, code = json.dumps({"error": f"{type(e).__name__}: {e}"}), 502
             body = body.encode()
             return Response(code, "OK" if code == 200 else "Bad Gateway",
@@ -258,15 +262,28 @@ async def serve(args):
         return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
 
     url = f"http://127.0.0.1:{args.web_port}" + ("/?view=verbose" if args.verbose else "")
+    phone = tailnet_url(args.web_port)
+    allowed_origins = [
+        f"http://127.0.0.1:{args.web_port}",
+        f"http://localhost:{args.web_port}",
+        None,  # CLI clients (e.g. `silently typer`) send no Origin header
+    ]
+    if phone:
+        allowed_origins.append(phone.rstrip("/"))
     try:
-        server = await ws_serve(handler, "127.0.0.1", args.web_port, process_request=process_request)
+        server = await ws_serve(
+            handler,
+            "127.0.0.1",
+            args.web_port,
+            origins=allowed_origins,
+            process_request=process_request,
+        )
     except OSError:
         board.close()
         sys.exit(f"Port {args.web_port} is taken: silently-web is probably already running. Open {url} or close it first.")
 
     async with server:
         print(f"Silently page: {url}  (Ctrl+C to quit)", flush=True)
-        phone = tailnet_url(args.web_port)
         if phone:
             print(f"Phone stage view (Tailscale): {phone}/?view=stage", flush=True)
         if not args.no_browser:

@@ -594,7 +594,7 @@
         <label class="consent-opt" id="consent-box">
           <input type="checkbox" id="consent_enrollment">
           <span>
-            <strong>Optional: earn +$5 credit at 500 sentences (+$10 total at 1,000).</strong>
+            <strong>Optional: earn +$5 credit at 500 sentences (+$10 total at 1,000) once training finishes.</strong>
             Allow Sediment Labs, Inc. to keep your scripted enrollment recordings to improve multi-speaker models.
             Leave unchecked for private training (uploaded audio is deleted right after training; no bonus credit).
           </span>
@@ -794,10 +794,20 @@ function renderAccount(cs) {
   $("acct-balance").textContent = `$${rem}`;
   $("acct-badge").textContent = ready;
   $("acct-badge").className = cs.ready ? "badge ok" : "badge";
-  $("acct-meta").innerHTML =
-    `<span>Speaker <strong>${cs.speaker_id}</strong></span>` +
-    `<span>Daily cap <strong>$${cap}/day</strong></span>` +
-    `<span>Data bonus <strong>$${bonus} / $10</strong></span>`;
+  const meta = $("acct-meta");
+  meta.textContent = "";
+  for (const [lbl, val] of [
+    ["Speaker ", String(cs.speaker_id || "")],
+    ["Daily cap ", `$${cap}/day`],
+    ["Data bonus ", `$${bonus} / $10`],
+  ]) {
+    const sp = document.createElement("span");
+    sp.appendChild(document.createTextNode(lbl));
+    const st = document.createElement("strong");
+    st.textContent = val;
+    sp.appendChild(st);
+    meta.appendChild(sp);
+  }
 
   if (cs.speaker_id) {
     currentSpeaker = cs.speaker_id;
@@ -818,7 +828,6 @@ async function loadState() {
     if (s.train_log) $("train-log").textContent = s.train_log;
 
     lastCloudStatus = s.cloud_status || null;
-    if (s.config.cloud_token) $("code-input").value = s.config.cloud_token;
     applyModeUI(s.config.mode || "cloud");
   } catch (e) {
     $("signin-err").textContent = e.message;
@@ -958,13 +967,13 @@ async function pollTrain() {
 }
 
 async function launchLive() {
-  $("live-msg").textContent = "Launching...";
+  $("live-msg").textContent = "Connecting to band and starting...";
   $("live-msg").className = "msg";
   try {
     const r = await api("/api/launch/live", {});
-    $("live-msg").textContent = "Opening " + r.url;
+    $("live-msg").textContent = "Opened at " + r.url;
     $("live-msg").className = "msg ok";
-    setTimeout(() => { window.open(r.url, "_blank"); }, 1200);
+    window.open(r.url, "_blank");
   } catch (e) {
     $("live-msg").textContent = e.message;
     $("live-msg").className = "msg err";

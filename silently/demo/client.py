@@ -26,6 +26,7 @@ import json
 import os
 import re
 import time
+import urllib.error
 import urllib.request
 import wave
 
@@ -163,6 +164,21 @@ def recognize(url, pcm, timeout=180, on_line=None, memory=None, extra=None, toke
     return post(url, item, timeout, on_line, token=token)
 
 
+def _http_error_message(e: urllib.error.HTTPError) -> str:
+    """Extract a human-readable JSON error message from a Silently Cloud HTTP error."""
+    try:
+        raw = e.read().decode("utf-8", errors="replace").strip()
+        if raw:
+            data = json.loads(raw)
+            if isinstance(data, dict):
+                msg = data.get("error") or data.get("detail")
+                if msg:
+                    return str(msg)
+    except Exception:
+        pass
+    return f"HTTP {e.code}: {e.reason}"
+
+
 def post(url, item, timeout=180, on_line=None, token=""):
     """POST one request; its JSON answer, or with on_line its JSON lines as they come (the last one is returned)."""
     body = json.dumps(item).encode()
@@ -185,6 +201,8 @@ def post(url, item, timeout=180, on_line=None, token=""):
                     METER.answer(ans)
                     on_line(ans)
             return ans
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(_http_error_message(e)) from None
     finally:
         METER.waiting -= 1
 
@@ -209,8 +227,11 @@ def cloud_post(path: str, payload: dict, timeout: float = 30.0, cloud_url: str =
         json.dumps(payload).encode("utf-8"),
         {"Content-Type": "application/json", "Authorization": f"Bearer {tok}"},
     )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(_http_error_message(e)) from None
 
 
 def cloud_stt(pcm_i16: np.ndarray, timeout: float = 30.0) -> str:
@@ -239,8 +260,11 @@ def cloud_status(cloud_url: str, token: str, timeout: float = 15.0) -> dict:
     """Query Silently Cloud GET /v1/status for code validity, credits, and model training status."""
     url = cloud_url.rstrip("/") + "/v1/status"
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(_http_error_message(e)) from None
 
 
 def cloud_upload_enrollment(cloud_url: str, token: str, speaker: str, npz_path: str,
@@ -259,8 +283,11 @@ def cloud_upload_enrollment(cloud_url: str, token: str, speaker: str, npz_path: 
     req = urllib.request.Request(
         url, body, {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
     )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(_http_error_message(e)) from None
 
 
 class SilentASR:

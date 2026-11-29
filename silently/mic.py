@@ -268,27 +268,31 @@ class MicBridge:
             outdata[:, 1] = chunk
 
     def start(self):
-        self.board = Board(port=self.port, fake=self.fake, link=self.link)
-        self.board.wait_for_audio()
-        self.board.send(f"g{self.hw_gain}")
-        if self.disable_imu:
-            self.board.send("i0")
-        time.sleep(0.15)
+        try:
+            self.board = Board(port=self.port, fake=self.fake, link=self.link)
+            self.board.wait_for_audio()
+            self.board.send(f"g{self.hw_gain}")
+            if self.disable_imu:
+                self.board.send("i0")
+            time.sleep(0.15)
 
-        block = max(128, int(round(0.01 * self.out_rate)))  # 10 ms callback
-        self.stream = sd.OutputStream(
-            device=self.device["index"],
-            samplerate=self.out_rate,
-            channels=self.out_channels,
-            dtype="float32",
-            blocksize=block,
-            latency="low",
-            callback=self._callback,
-        )
-        self.stream.start()
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._pump, daemon=True)
-        self._thread.start()
+            block = max(128, int(round(0.01 * self.out_rate)))  # 10 ms callback
+            self.stream = sd.OutputStream(
+                device=self.device["index"],
+                samplerate=self.out_rate,
+                channels=self.out_channels,
+                dtype="float32",
+                blocksize=block,
+                latency="low",
+                callback=self._callback,
+            )
+            self.stream.start()
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._pump, daemon=True)
+            self._thread.start()
+        except BaseException:
+            self.stop()
+            raise
 
     def _pump(self):
         assert self.board is not None
@@ -413,8 +417,8 @@ def main(argv: list[str] | None = None):
         port=a.port,
         fake=a.fake,
     )
-    bridge.start()
     try:
+        bridge.start()
         while True:
             time.sleep(0.1)
             if bridge.error:

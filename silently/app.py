@@ -4,6 +4,7 @@ import csv
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -78,19 +79,52 @@ def count_takes(speaker: str) -> tuple[int, str]:
 
 
 def _write_env_key(name: str, value: str):
+    clean = str(value).replace("\r", "").replace("\n", "").strip()
     env_path = os.path.join(ROOT, ".env")
     lines = open(env_path, encoding="utf-8").read().splitlines() if os.path.exists(env_path) else []
     out, found = [], False
     for line in lines:
         if line.strip().startswith(f"{name}="):
-            out.append(f"{name}={value}")
+            out.append(f"{name}={clean}")
             found = True
         else:
             out.append(line)
     if not found:
-        out.append(f"{name}={value}")
+        out.append(f"{name}={clean}")
     with open(env_path, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
+
+
+def _wait_for_port(port: int, proc: subprocess.Popen, label: str, timeout: float = 18.0):
+    """Wait until a launched local subprocess binds its TCP port or exits early."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        code = proc.poll()
+        if code is not None:
+            raise RuntimeError(
+                f"{label} stopped before opening (exit {code}). Check that your band is on and nearby."
+            )
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.4):
+                return
+        except OSError:
+            time.sleep(0.25)
+    raise RuntimeError(
+        f"Timed out waiting for {label} on port {port}. Check that your band is on and nearby, then try again."
+    )
+
+
+def _public_config(cfg: dict) -> dict:
+    """Return config dict safe for local UI JSON responses (never includes plaintext cloud_token)."""
+    safe = dict(cfg)
+    tok = safe.pop("cloud_token", "")
+    safe["has_cloud_token"] = bool(tok)
+    safe["custom_cloud_url"] = (
+        cfg.get("cloud_url", "")
+        if cfg.get("cloud_url", "") and cfg.get("cloud_url", "") != config.DEFAULTS["cloud_url"]
+        else ""
+    )
+    return safe
 
 
 class HubState:
@@ -134,7 +168,7 @@ class HubState:
 
                 if cfg.get("mode") == "cloud":
                     if not cfg.get("cloud_url") or not cfg.get("cloud_token"):
-                        raise RuntimeError("Configure Silently Cloud URL and Kit Token first.")
+                        raise RuntimeError("Configure your Silently Cloud access code first.")
                     self.train_status = "uploading"
                     self.log("Uploading consented enrollment dataset to Silently Cloud..." if consent else "Uploading enrollment dataset for private training on Silently Cloud...")
                     res = cloud_upload_enrollment(cfg["cloud_url"], cfg["cloud_token"], speaker, npz_path, consent=consent, recipe=recipe)
@@ -192,6 +226,7 @@ class HubState:
         old = self.procs.get("enroll")
         if old and old.poll() is None:
             if getattr(self, "_enroll_speaker", "") == speaker:
+                _wait_for_port(8771, old, "Voice setup", timeout=10.0)
                 return "http://127.0.0.1:8771/"
             old.terminate()
             try:
@@ -201,26 +236,30 @@ class HubState:
         cmd = [sys.executable, "-m", "silently.enroll.enroll", speaker, "--no-browser"]
         if self.fake:
             cmd.append("--fake")
-        self.procs["enroll"] = subprocess.Popen(cmd)
+        proc = subprocess.Popen(cmd)
+        self.procs["enroll"] = proc
         self._enroll_speaker = speaker
-        time.sleep(0.8)
+        _wait_for_port(8771, proc, "Voice setup", timeout=18.0)
         return "http://127.0.0.1:8771/"
 
     def launch_live(self) -> str:
         old = self.procs.get("live")
         if old and old.poll() is None:
+            _wait_for_port(8790, old, "Silently live app", timeout=10.0)
             return "http://127.0.0.1:8790/"
         cfg = config.load()
         if cfg.get("mode") == "cloud":
             rec_url, tok = config.active_endpoint(cfg)
             if not rec_url or not tok:
-                raise RuntimeError("Configure and verify your Silently Cloud token first.")
+                raise RuntimeError("Configure and verify your Silently Cloud access code first.")
             cmd = [sys.executable, "-m", "silently.demo.web", "--url", rec_url, "--token", tok, "--no-browser"]
         else:
             cmd = [sys.executable, "-m", "silently.demo.runner", "--no-browser"]
         if self.fake:
             cmd.append("--fake")
-        self.procs["live"] = subprocess.Popen(cmd)
+        proc = subprocess.Popen(cmd)
+        self.procs["live"] = proc
+        _wait_for_port(8790, proc, "Silently live app", timeout=18.0)
         return "http://127.0.0.1:8790/"
 
     def start_mic(self, device: str = "", monitor: bool = False, hw_gain: int = 40) -> dict:
@@ -258,6 +297,8 @@ class HubState:
 
 def serve_setup(port: int = 8780, open_browser: bool = True, fake: bool = False):
     hub = HubState(fake=fake)
+    allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", "127.0.0.1", "localhost"}
+    allowed_origins = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -272,11 +313,35 @@ def serve_setup(port: int = 8780, open_browser: bool = True, fake: bool = False)
             self.end_headers()
             self.wfile.write(body)
 
+        def _check_local(self, require_json: bool = False) -> bool:
+            host = (self.headers.get("Host") or "").strip().lower()
+            if host not in allowed_hosts:
+                self.send_json({"error": "Forbidden host"}, 403)
+                return False
+            origin = (self.headers.get("Origin") or "").strip().lower()
+            if origin and origin not in allowed_origins:
+                self.send_json({"error": "Forbidden origin"}, 403)
+                return False
+            sec_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            if sec_site and sec_site not in ("same-origin", "same-site", "none"):
+                self.send_json({"error": "Cross-site request blocked"}, 403)
+                return False
+            if require_json:
+                ct = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                if ct != "application/json":
+                    self.send_json({"error": "Content-Type must be application/json"}, 415)
+                    return False
+            return True
+
         def read_json(self) -> dict:
             n = int(self.headers.get("Content-Length", 0))
+            if n < 0 or n > 1024 * 1024:
+                raise ValueError("Invalid Content-Length")
             return json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
 
         def do_GET(self):
+            if not self._check_local(require_json=False):
+                return
             parsed = urlsplit(self.path)
             if parsed.path in ("/", "/setup"):
                 body = open(SETUP_HTML, "rb").read()
@@ -296,14 +361,8 @@ def serve_setup(port: int = 8780, open_browser: bool = True, fake: bool = False)
                     except Exception as e:
                         cs = {"error": str(e)}
                 n_takes, summary = count_takes(cfg.get("speaker_name", ""))
-                safe_cfg = dict(cfg)
-                safe_cfg["custom_cloud_url"] = (
-                    cfg.get("cloud_url", "")
-                    if cfg.get("cloud_url", "") and cfg.get("cloud_url", "") != config.DEFAULTS["cloud_url"]
-                    else ""
-                )
                 self.send_json({
-                    "config": safe_cfg,
+                    "config": _public_config(cfg),
                     "cloud_status": cs,
                     "takes_count": n_takes,
                     "takes_summary": summary,
@@ -336,22 +395,45 @@ def serve_setup(port: int = 8780, open_browser: bool = True, fake: bool = False)
             self.send_json({"error": "not found"}, 404)
 
         def do_POST(self):
+            if not self._check_local(require_json=True):
+                return
             path = urlsplit(self.path).path
             try:
                 body = self.read_json()
                 if path == "/api/config":
+                    if not isinstance(body, dict):
+                        self.send_json({"error": "Invalid JSON body"}, 400)
+                        return
+                    if "cloud_url" in body and body["cloud_url"]:
+                        cu = str(body["cloud_url"]).strip()
+                        if not (cu.startswith("https://") or cu.startswith("http://127.0.0.1") or cu.startswith("http://localhost")):
+                            self.send_json({"error": "Cloud URL must use https:// (or http://localhost for local dev)."}, 400)
+                            return
                     if body.get("anthropic_key"):
                         _write_env_key("ANTHROPIC_API_KEY", body["anthropic_key"])
-                    cfg = config.save(body)
+                    existing = config.load()
+                    merged = dict(existing)
+                    for k, v in body.items():
+                        if k in config.DEFAULTS:
+                            merged[k] = v.rstrip("/") if k == "cloud_url" and isinstance(v, str) else v
+
+                    # Verify cloud credentials BEFORE persisting a new token so bad codes never overwrite good ones
+                    verifying_new_token = bool(body.get("cloud_token"))
                     cs = None
-                    if cfg.get("mode") == "cloud" and cfg.get("cloud_url") and cfg.get("cloud_token"):
+                    if merged.get("mode") == "cloud" and merged.get("cloud_url") and merged.get("cloud_token"):
                         try:
-                            cs = cloud_status(cfg["cloud_url"], cfg["cloud_token"], timeout=8)
-                            if cs.get("speaker_id") and not cfg.get("speaker_name"):
-                                cfg = config.save({"speaker_name": cs["speaker_id"]})
+                            cs = cloud_status(merged["cloud_url"], merged["cloud_token"], timeout=8)
                         except Exception as e:
                             cs = {"error": str(e)}
-                    self.send_json({"config": cfg, "cloud_status": cs})
+                    if verifying_new_token and (not cs or cs.get("error")):
+                        self.send_json({"config": _public_config(existing), "cloud_status": cs})
+                        return
+
+                    updates = dict(body)
+                    if cs and not cs.get("error") and cs.get("speaker_id"):
+                        updates["speaker_name"] = cs["speaker_id"]
+                    cfg = config.save(updates)
+                    self.send_json({"config": _public_config(cfg), "cloud_status": cs})
                     return
                 if path == "/api/launch/enroll":
                     url = hub.launch_enroll(body.get("speaker", ""))
@@ -377,7 +459,7 @@ def serve_setup(port: int = 8780, open_browser: bool = True, fake: bool = False)
                     self.send_json(hub.stop_mic())
                     return
                 self.send_json({"error": "not found"}, 404)
-            except Exception as e:
+            except (Exception, SystemExit) as e:
                 self.send_json({"error": str(e)}, 400)
 
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)

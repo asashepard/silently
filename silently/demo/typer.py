@@ -72,13 +72,22 @@ if sys.platform == "win32":
         return buf.value
 
 elif sys.platform == "darwin":
-    def _osascript(script: str) -> str:
+    def _osascript(script: str, check: bool = True) -> str:
         p = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=5)
+        if check and p.returncode != 0:
+            err = (p.stderr or p.stdout or "").strip()
+            if "not allowed" in err.lower() or "1002" in err or "assistive" in err.lower():
+                raise RuntimeError(
+                    "macOS Accessibility permission is required to type into other apps. "
+                    "Enable Terminal / Python in System Settings -> Privacy & Security -> Accessibility."
+                )
+            raise RuntimeError(f"osascript failed (exit {p.returncode}): {err}")
         return p.stdout.strip()
 
     def type_text(text: str, delay: float):
         # AppleScript keystroke handles Unicode cleanly without extra dependencies
-        esc = text.replace("\\", "\\\\").replace('"', '\\"')
+        clean = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+        esc = clean.replace("\\", "\\\\").replace('"', '\\"')
         _osascript(f'tell application "System Events" to keystroke "{esc}"')
         if delay > 0:
             time.sleep(delay)
@@ -86,7 +95,14 @@ elif sys.platform == "darwin":
     def backspace(n: int, delay: float):
         if n <= 0:
             return
-        _osascript(f'tell application "System Events" to repeat {n} times\nkey code 51\nend repeat')
+        script = (
+            'tell application "System Events"\n'
+            f'  repeat {int(n)} times\n'
+            '    key code 51\n'
+            '  end repeat\n'
+            'end tell'
+        )
+        _osascript(script)
         if delay > 0:
             time.sleep(delay)
 
@@ -103,7 +119,7 @@ elif sys.platform == "darwin":
             '  end try\n'
             'end tell'
         )
-        return _osascript(script)
+        return _osascript(script, check=False)
 
 else:
     def type_text(text: str, delay: float):
@@ -153,7 +169,12 @@ async def run(args):
                             print(f"  not typed (foreground is {title!r}): {text}", flush=True)
                             tail = None
                             continue
-                        type_text(text + " ", args.delay)
+                        try:
+                            type_text(text + " ", args.delay)
+                        except Exception as e:
+                            print(f"  typing failed: {e}", file=sys.stderr, flush=True)
+                            tail = None
+                            continue
                         tail = {"id": ev.get("id"), "text": text}
                         print(f"  typed: {text}", flush=True)
                     elif kind == "revised" and tail and ev.get("id") == tail["id"] and not args.first_only:
@@ -164,8 +185,13 @@ async def run(args):
                         keep = 0
                         while keep < min(len(old), len(new)) and old[keep] == new[keep]:
                             keep += 1
-                        backspace(len(old) - keep, args.delay)
-                        type_text(new[keep:] + (" " if new else ""), args.delay)
+                        try:
+                            backspace(len(old) - keep, args.delay)
+                            type_text(new[keep:] + (" " if new else ""), args.delay)
+                        except Exception as e:
+                            print(f"  revision typing failed: {e}", file=sys.stderr, flush=True)
+                            tail = None
+                            continue
                         print(f"  revised: {tail['text']} -> {new}", flush=True)
                         tail["text"] = new
         except Exception as e:

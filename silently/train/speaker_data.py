@@ -37,7 +37,7 @@ def load_dataset(source, allow_legacy_pickle: bool = False) -> dict:
         if "audio_flat" in z and "audio_offsets" in z:
             flat = np.asarray(z["audio_flat"], dtype=np.int16)
             offs = np.asarray(z["audio_offsets"], dtype=np.int64)
-            if offs.ndim != 1 or len(offs) < 2 or offs[0] != 0 or offs[-1] > len(flat) or np.any(np.diff(offs) < 0):
+            if offs.ndim != 1 or len(offs) < 1 or offs[0] != 0 or offs[-1] > len(flat) or np.any(np.diff(offs) < 0):
                 raise ValueError("Malformed audio_offsets in dataset")
             audios = [flat[int(offs[i]):int(offs[i + 1])] for i in range(len(offs) - 1)]
             out = {
@@ -101,11 +101,18 @@ def save_dataset(path: str, audio_list: list[np.ndarray], text_list: list[str], 
 
 def main(name: str):
     manifest = os.path.join(TAKES_DIR, "manifest.tsv")
+    if not os.path.exists(manifest):
+        raise FileNotFoundError(
+            "No enrollment recordings found yet. Record sentences with `silently enroll <name>` "
+            "(or open Voice Setup in `silently setup`) first."
+        )
     with open(manifest, encoding="utf-8") as f:
         rows = [
             r for r in csv.DictReader(f, delimiter="\t")
             if r["kind"] == "take" and r["label"].startswith(name + "-") and r["label"] != f"{name}-check"
         ]
+    if not rows:
+        raise RuntimeError(f"No enrollment takes found for speaker '{name}' in {manifest}.")
     out = {k: [] for k in ("audio", "imu", "imu_rate", "text", "label", "split", "file")}
     for r in rows:
         a, sr = read(os.path.join(TAKES_DIR, r["file"]))
