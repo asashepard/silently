@@ -1,0 +1,6 @@
+# Fast 3-model ensemble (good starting point, lowest GPU time).
+# Run with:
+#   python -m modal run silently/train/modal_train.py::runs --data <speaker> --spec silently/train/specs/fast_ensemble.txt
+v3       --epochs 30 --eval-every 5
+v2       --epochs 30 --eval-every 5 --model openai/whisper-large-v2
+ctc      --epochs 30 --eval-every 5 --ctc 0.3

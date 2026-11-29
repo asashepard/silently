@@ -1,0 +1,11 @@
+# Default 8-model from-scratch ensemble for a newly enrolled speaker (1,000 sentences).
+# Run with:
+#   python -m modal run silently/train/modal_train.py::runs --data <speaker> --spec silently/train/specs/default_ensemble.txt
+v3       --epochs 30 --eval-every 5
+v2       --epochs 30 --eval-every 5 --model openai/whisper-large-v2
+ctc      --epochs 30 --eval-every 5 --ctc 0.3
+v3s1     --epochs 30 --eval-every 5 --seed 1
+v2s1     --epochs 30 --eval-every 5 --model openai/whisper-large-v2 --seed 1
+ctcs1    --epochs 30 --eval-every 5 --ctc 0.3 --seed 1
+v3aug    --epochs 30 --eval-every 5 --tilt-db 6 --gain-db 10 --noise 0.01 --real-noise 0.5 --speed 0.15 --spec-time 0.1 --spec-feat 0.1
+v2s2     --epochs 30 --eval-every 5 --model openai/whisper-large-v2 --seed 2

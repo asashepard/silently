@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Silently Setup</title>
+<style>
+  :root {
+    --bg: #0c0c0b;
+    --card: #151513;
+    --line: #282824;
+    --fg: #eceae4;
+    --muted: #939087;
+    --accent: #7cc4ad;
+    --warn: #e39a74;
+    --err: #e06c75;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 36px 20px 64px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 28px; }
+  h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+  h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+  p { margin: 0 0 12px; color: var(--muted); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 22px;
+    margin-bottom: 16px;
+  }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab {
+    flex: 1; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-weight: 500;
+  }
+  .tab.active { border-color: var(--accent); color: var(--fg); background: rgba(124, 196, 173, 0.1); }
+  label.field { display: block; margin-bottom: 12px; }
+  label.field span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input[type=text], input[type=password], select {
+    width: 100%; padding: 9px 11px; border-radius: 7px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--fg); font: inherit;
+  }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button.primary, button.secondary {
+    padding: 9px 16px; border-radius: 8px; font: inherit; font-weight: 500; cursor: pointer; border: 1px solid transparent;
+  }
+  button.primary { background: var(--accent); color: #0b0b0a; }
+  button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.secondary { background: transparent; border-color: var(--line); color: var(--fg); }
+  button.secondary:hover { border-color: var(--muted); }
+  .pill {
+    display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px;
+    background: #1f1f1c; color: var(--muted); border: 1px solid var(--line);
+  }
+  .pill.ok { color: var(--accent); border-color: rgba(124,196,173,0.4); }
+  .pill.warn { color: var(--warn); border-color: rgba(227,154,116,0.4); }
+  .pill.err { color: var(--err); border-color: rgba(224,108,117,0.4); }
+  .consent {
+    display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--bg); margin: 12px 0;
+  }
+  .consent input { margin-top: 4px; flex-shrink: 0; }
+  .consent span { font-size: 13px; color: var(--fg); }
+  .muted { color: var(--muted); font-size: 13px; }
+  pre.log {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+    color: var(--muted); max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 12px 0 0;
+  }
+  pre.log:empty { display: none; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Silently</h1>
+    <span id="status-pill" class="pill">Checking...</span>
+  </header>
+
+  <section class="card">
+    <h2>Use as a normal microphone (no training or cloud needed)</h2>
+    <p>Stream the band over Bluetooth or USB straight into a virtual microphone for Zoom, Discord, voice notes, or any dictation app. Install free <strong>BlackHole 2ch</strong> (macOS: <code>brew install blackhole-2ch</code>) or <strong>VB-Cable</strong> (Windows: <code>vb-audio.com/Cable</code>), or pick your speakers/headphones to listen live.</p>
+    <div class="row" style="margin-bottom:10px">
+      <select id="mic_device" style="flex:1"></select>
+      <button class="secondary" onclick="loadMicDevices()">Refresh</button>
+    </div>
+    <div class="row">
+      <button class="primary" id="btn-mic-start" onclick="startMic()">Start Mic Bridge</button>
+      <button class="secondary hidden" id="btn-mic-stop" onclick="stopMic()">Stop Mic</button>
+      <span id="mic-msg" class="muted"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>1. Closed-mouth speech: choose how you want to run</h2>
+    <div class="tabs">
+      <button class="tab active" id="tab-cloud" onclick="setMode('cloud')">Silently Cloud (Cloud Token)</button>
+      <button class="tab" id="tab-self" onclick="setMode('self_hosted')">Self-Hosted (Own Modal + Anthropic)</button>
+    </div>
+
+    <div id="pane-cloud">
+      <p>Use the personal Cloud token emailed with your band. Zero server setup; training and live transcription run on Silently Cloud.</p>
+      <label class="field">
+        <span>Cloud API URL</span>
+        <input type="text" id="cloud_url" placeholder="https://asa-40821--silently-cloud-api.us-east.modal.run">
+      </label>
+      <label class="field">
+        <span>Cloud Token</span>
+        <input type="password" id="cloud_token" placeholder="sl_...">
+      </label>
+      <div class="row">
+        <button class="primary" onclick="saveAndVerify()">Save &amp; Verify Token</button>
+        <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer" class="muted" style="text-decoration:underline">Open dashboard / top up</a>
+        <span id="cloud-msg" class="muted"></span>
+      </div>
+      <div id="cloud-info" style="margin-top:12px" class="muted"></div>
+    </div>
+
+    <div id="pane-self" class="hidden">
+      <p>Run 100% on your own Modal account ($30/mo free GPU credits) and your own Anthropic API key. Zero data leaves your accounts.</p>
+      <label class="field">
+        <span>Anthropic API Key (saved locally in .env)</span>
+        <input type="password" id="anthropic_key" placeholder="sk-ant-... (leave blank to keep existing)">
+      </label>
+      <label class="field">
+        <span>Recognizer URL (optional; leave blank to deploy automatically on start)</span>
+        <input type="text" id="self_hosted_url" placeholder="https://...modal.run">
+      </label>
+      <div class="row">
+        <button class="primary" onclick="saveSelf()">Save Settings</button>
+        <span id="self-msg" class="muted"></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Record your voice (Enrollment)</h2>
+    <p>Record the scripted training sentences with the band snug on your throat. You can pause and resume any time; 250+ sentences gets a quick starter model and 1,000 gives the best accuracy.</p>
+    <div class="row" style="margin-bottom:10px">
+      <label class="field" style="flex:1; margin:0">
+        <span>Speaker Name</span>
+        <input type="text" id="speaker_name" placeholder="e.g. alex">
+      </label>
+      <div style="padding-top:18px">
+        <button class="secondary" onclick="refreshTakes()">Refresh Count</button>
+      </div>
+    </div>
+    <p id="takes-info" class="muted">Checking local recordings...</p>
+    <div class="row">
+      <button class="primary" onclick="launchEnroll()">Open Enrollment Page</button>
+      <span id="enroll-msg" class="muted"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. Train your personal model</h2>
+    <div id="consent-box" class="consent">
+      <input type="checkbox" id="consent_enrollment">
+      <span>
+        <strong>Optional: earn bonus compute credit (+$5 at 500 sentences, +$10 total at 1,000 sentences):</strong>
+        Check this box to let Sediment Labs, Inc. retain your <em>scripted enrollment recordings</em>
+        (the public prompt sentences, never your private live speech) to improve Silently's multi-speaker
+        speech models. Leave unchecked for private cloud training: your uploaded enrollment audio is deleted
+        automatically after training finishes (no bonus credit). Live dictation audio is always processed in
+        memory and never retained.
+      </span>
+    </div>
+    <div class="row">
+      <select id="recipe" style="width:auto">
+        <option value="fast">Fast ensemble (3 models, quicker)</option>
+        <option value="default">Full ensemble (8 models, best accuracy)</option>
+      </select>
+      <button class="primary" id="btn-train" onclick="startTrain()">Pack, Upload &amp; Train</button>
+      <span id="train-msg" class="muted"></span>
+    </div>
+    <pre id="train-log" class="log"></pre>
+  </section>
+
+  <section class="card">
+    <h2>4. Start using Silently</h2>
+    <p>Opens the Live view, Typing Test, and Listen tabs. You can also run <code>silently typer --all</code> in another terminal to type into any app.</p>
+    <div class="row">
+      <button class="primary" onclick="launchLive()">Start Live Mode</button>
+      <span id="live-msg" class="muted"></span>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let currentMode = "cloud";
+
+function setMode(m) {
+  currentMode = m;
+  $("tab-cloud").classList.toggle("active", m === "cloud");
+  $("tab-self").classList.toggle("active", m === "self_hosted");
+  $("pane-cloud").classList.toggle("hidden", m !== "cloud");
+  $("pane-self").classList.toggle("hidden", m !== "self_hosted");
+  $("consent-box").classList.toggle("hidden", m !== "cloud");
+  $("btn-train").textContent = m === "cloud" ? "Pack, Upload & Train on Cloud" : "Pack & Train on My Modal";
+}
+
+async function api(path, body) {
+  const opts = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
+  const r = await fetch(path, opts);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+async function loadState() {
+  const s = await api("/api/state");
+  setMode(s.config.mode || "cloud");
+  $("cloud_url").value = s.config.cloud_url || "";
+  $("cloud_token").value = s.config.cloud_token || "";
+  $("self_hosted_url").value = s.config.self_hosted_url || "";
+  $("speaker_name").value = s.config.speaker_name || "";
+  $("consent_enrollment").checked = !!s.config.consent_enrollment;
+  $("takes-info").textContent = s.takes_summary;
+  if (s.train_log) $("train-log").textContent = s.train_log;
+  if (s.cloud_status) renderCloud(s.cloud_status);
+  else {
+    const pill = $("status-pill");
+    pill.textContent = s.config.mode === "self_hosted" ? "Self-Hosted" : "Not connected";
+    pill.className = "pill";
+  }
+}
+
+function renderCloud(cs) {
+  const pill = $("status-pill");
+  if (cs.error) {
+    pill.textContent = "Token error";
+    pill.className = "pill err";
+    $("cloud-info").textContent = cs.error;
+    return;
+  }
+  const rem = Number(cs.remaining_usd ?? 0).toFixed(2);
+  const ready = cs.ready ? "Model ready" : (cs.training_status || "No model yet");
+  pill.textContent = `${cs.speaker_id} · $${rem} · ${ready}`;
+  pill.className = cs.ready ? "pill ok" : "pill warn";
+  if (!$("speaker_name").value && cs.speaker_id) $("speaker_name").value = cs.speaker_id;
+  $("cloud-info").textContent = `Speaker: ${cs.speaker_id} | Credit left: $${rem} (spent $${Number(cs.spent_usd ?? 0).toFixed(2)}) | Status: ${ready}`;
+}
+
+async function saveAndVerify() {
+  $("cloud-msg").textContent = "Verifying...";
+  try {
+    const res = await api("/api/config", {
+      mode: "cloud",
+      cloud_url: $("cloud_url").value.trim(),
+      cloud_token: $("cloud_token").value.trim(),
+      speaker_name: $("speaker_name").value.trim(),
+      consent_enrollment: $("consent_enrollment").checked,
+    });
+    renderCloud(res.cloud_status || { error: "Saved (enter URL and token to verify)" });
+    $("cloud-msg").textContent = res.cloud_status && !res.cloud_status.error ? "Verified!" : "Saved";
+    refreshTakes();
+  } catch (e) {
+    $("cloud-msg").textContent = e.message;
+  }
+}
+
+async function saveSelf() {
+  $("self-msg").textContent = "Saving...";
+  try {
+    await api("/api/config", {
+      mode: "self_hosted",
+      self_hosted_url: $("self_hosted_url").value.trim(),
+      speaker_name: $("speaker_name").value.trim(),
+      anthropic_key: $("anthropic_key").value.trim(),
+    });
+    $("anthropic_key").value = "";
+    $("self-msg").textContent = "Saved!";
+    loadState();
+  } catch (e) {
+    $("self-msg").textContent = e.message;
+  }
+}
+
+async function refreshTakes() {
+  const name = $("speaker_name").value.trim();
+  const s = await api("/api/takes?speaker=" + encodeURIComponent(name));
+  $("takes-info").textContent = s.summary;
+}
+
+async function launchEnroll() {
+  const name = $("speaker_name").value.trim();
+  if (!name) { $("enroll-msg").textContent = "Enter a speaker name first."; return; }
+  $("enroll-msg").textContent = "Starting enrollment server...";
+  try {
+    const r = await api("/api/launch/enroll", { speaker: name });
+    $("enroll-msg").textContent = "Opened " + r.url;
+    window.open(r.url, "_blank");
+  } catch (e) {
+    $("enroll-msg").textContent = e.message;
+  }
+}
+
+async function startTrain() {
+  const name = $("speaker_name").value.trim();
+  const consent = $("consent_enrollment").checked;
+  if (!name) { $("train-msg").textContent = "Enter a speaker name first."; return; }
+  $("btn-train").disabled = true;
+  $("train-msg").textContent = "Starting...";
+  try {
+    await api("/api/train", {
+      speaker: name,
+      consent,
+      recipe: $("recipe").value,
+    });
+    pollTrain();
+  } catch (e) {
+    $("train-msg").textContent = e.message;
+    $("btn-train").disabled = false;
+  }
+}
+
+async function pollTrain() {
+  for (;;) {
+    const s = await api("/api/train/status");
+    $("train-log").textContent = s.log || "";
+    $("train-msg").textContent = s.status;
+    if (!s.running) {
+      $("btn-train").disabled = false;
+      loadState();
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+async function launchLive() {
+  $("live-msg").textContent = "Starting Live view...";
+  try {
+    const r = await api("/api/launch/live", {});
+    $("live-msg").textContent = "Opening " + r.url;
+    setTimeout(() => { window.open(r.url, "_blank"); }, 1200);
+  } catch (e) {
+    $("live-msg").textContent = e.message;
+  }
+}
+
+async function loadMicDevices() {
+  try {
+    const r = await api("/api/mic/devices");
+    const sel = $("mic_device");
+    sel.innerHTML = "";
+    for (const d of r.devices) {
+      const opt = document.createElement("option");
+      opt.value = String(d.index);
+      opt.textContent = (d.virtual ? "[Virtual Mic] " : "") + d.name + " (" + d.hostapi + ")";
+      sel.appendChild(opt);
+    }
+    if (r.virtual_index !== null && r.virtual_index !== undefined) {
+      sel.value = String(r.virtual_index);
+    }
+    renderMic(r.status);
+  } catch (e) {
+    $("mic-msg").textContent = e.message;
+  }
+}
+
+function renderMic(st) {
+  if (!st) return;
+  $("btn-mic-start").classList.toggle("hidden", !!st.running);
+  $("btn-mic-stop").classList.toggle("hidden", !st.running);
+  if (st.error) $("mic-msg").textContent = "Error: " + st.error;
+  else if (st.running) $("mic-msg").textContent = "Streaming live to " + st.device + " (pick its virtual mic input in any app)";
+  else $("mic-msg").textContent = "";
+}
+
+async function startMic() {
+  $("mic-msg").textContent = "Connecting to band...";
+  try {
+    const st = await api("/api/mic/start", { device: $("mic_device").value });
+    renderMic(st);
+  } catch (e) {
+    $("mic-msg").textContent = e.message;
+  }
+}
+
+async function stopMic() {
+  try {
+    const st = await api("/api/mic/stop", {});
+    renderMic(st);
+  } catch (e) {
+    $("mic-msg").textContent = e.message;
+  }
+}
+
+loadState();
+loadMicDevices();
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Environment & secrets
+.env
+
+# Local recordings, sessions, run outputs, and personal memory
+data/
+memory/
+
+# Python environments & caches
+.venv/
+.venv-train/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.cache/
+
+# Firmware build artifacts & local toolchain
+.tools/
+firmware/*/build*/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

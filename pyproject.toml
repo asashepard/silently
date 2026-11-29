@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "silently"
+version = "0.1.0"
+description = "Throat-worn wearable and speech recognizer that turns imperceptible, closed-mouth speech into text."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "anthropic>=1.14.0",
+    "bleak>=3.0.2",
+    "jiwer>=4.0.0",
+    "modal>=1.6.2",
+    "numpy>=2.0.0",
+    "pyserial>=3.5",
+    "scipy>=1.14.0",
+    "sounddevice>=0.5.6",
+    "websockets>=15.0",
+]
+
+[project.scripts]
+silently = "silently.cli:main"
+silently-board = "silently.board:main"
+silently-demo = "silently.demo.runner:main"
+silently-web = "silently.demo.web:main"
+silently-launcher = "silently.demo.launcher:main"
+silently-typer = "silently.demo.typer:main"
+silently-enroll = "silently.enroll.enroll:main"
+silently-game = "silently.enroll.signal_game:main"
+silently-memory = "silently.demo.memory:main"
+
+[tool.setuptools.packages.find]
+include = ["silently*"]
+
+[tool.setuptools.package-data]
+"silently.demo" = ["static/*.html", "context.txt"]
+"silently.recognizer" = ["models/*.json"]

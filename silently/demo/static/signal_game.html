@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Silent Speech Practice</title>
+<style>
+:root{--bg:#111318;--panel:#1b1e25;--panel2:#232731;--line:#333846;--ink:#eef0f4;--muted:#9aa2b1;--faint:#6b7383;
+--go:#3fb97f;--go-ink:#06140d;--rec:#e5604d;--warn:#e8a33d;--accent:#7fb3ff;--gold:#f2c94c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column}
+button{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:18px;padding:12px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{font-weight:650;font-size:17px;white-space:nowrap}.brand span{color:var(--muted);font-weight:500;margin-left:6px}
+nav{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+nav button{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;color:var(--muted);cursor:pointer}
+nav button.on{color:var(--ink);border-color:var(--go);background:var(--panel2)}
+nav button .ck{color:var(--go);margin-left:4px}
+nav.locked button{opacity:.4;cursor:default}
+.hud{display:flex;align-items:center;gap:14px;font-size:14px;color:var(--muted)}
+.hud b{color:var(--ink);font-size:17px;font-variant-numeric:tabular-nums}
+.pill{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;white-space:nowrap}
+.pill.ready{color:var(--go);border-color:#2c6b4c}.pill.warming{color:var(--warn);border-color:#6b5426}
+#mute{background:none;border:1px solid var(--line);border-radius:8px;padding:4px 9px;cursor:pointer;color:var(--muted);font-size:13px}
+main{flex:1;width:100%;max-width:1040px;margin:0 auto;padding:22px 22px 10px;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:18px}
+#stage{background:var(--panel);border-radius:16px;padding:24px 28px 18px;position:relative;overflow:hidden}
+#step{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+#cue{font-size:clamp(26px,4.4vw,44px);font-weight:650;line-height:1.2;margin:10px 0 6px;min-height:1.25em;transition:color .2s}
+#cue.still{color:var(--muted)}#cue.mouth{color:var(--go)}
+#sub{color:var(--muted);min-height:1.5em}
+#bar{height:6px;background:var(--panel2);border-radius:3px;margin:14px 0 4px;overflow:hidden;visibility:hidden}
+#bar div{height:100%;width:0;background:var(--accent);border-radius:3px;transition:width .1s linear}
+#controls{display:flex;align-items:center;gap:14px;margin-top:14px;min-height:54px;flex-wrap:wrap}
+#go,.btn{background:var(--go);color:var(--go-ink);border:0;border-radius:12px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:10px}
+#go{font-size:18px;padding:12px 26px}
+#go.rec{background:var(--rec);color:#fff}
+#skip{display:none;background:var(--panel2);color:var(--ink);border:0;border-radius:12px;padding:10px 16px;cursor:pointer;font-size:15px}
+#go kbd,.k{font:600 12px ui-monospace,Consolas,monospace;border:1px solid currentColor;border-radius:5px;padding:1px 6px;opacity:.75}
+#recdot{display:none;align-items:center;gap:8px;color:var(--rec);font-weight:600;font-variant-numeric:tabular-nums}
+#recdot i{width:12px;height:12px;border-radius:50%;background:var(--rec);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.25}}
+#flash{margin-left:auto;font-weight:600;font-size:17px}
+#flash.hit{color:var(--go)}#flash.miss{color:var(--warn)}#flash.calm{color:var(--muted)}
+#c{width:100%;height:120px;display:block;margin-top:14px;background:var(--panel2);border-radius:10px}
+#panel{display:grid;gap:16px}
+.card{background:var(--panel);border-radius:16px;padding:20px 24px}
+.card h3{margin:0 0 12px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.card h3 .q{text-transform:none;letter-spacing:0;font-weight:400}
+#mapcard{display:none}
+.mapgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;align-items:start}
+#map{width:100%;aspect-ratio:16/11;display:block;background:var(--panel2);border-radius:10px}
+.prog{display:flex;gap:8px;align-items:center;margin:2px 0 12px;flex-wrap:wrap}
+.prog .lbl{color:var(--muted);font-size:13px;min-width:110px}
+.dots{display:flex;gap:8px}.dots i{width:18px;height:18px;border-radius:50%;background:var(--panel2);border:2px solid var(--line)}
+.dots i.on{background:var(--go);border-color:var(--go)}
+.cuebox{background:var(--panel2);border-radius:10px;padding:12px 14px;margin-top:6px;font-size:15px}
+.cuebox .nose{color:var(--muted);font-size:14px;margin-top:8px}
+.verdict{margin-top:12px;font-weight:600}.verdict.zone{color:var(--go)}.verdict.hissy,.verdict.little{color:var(--warn)}.verdict.whisper,.verdict.voice{color:var(--rec)}
+.legend{color:var(--faint);font-size:12px;margin-top:6px}
+.res{display:grid;grid-template-columns:210px minmax(0,1fr);gap:26px;align-items:start}
+.big{font-size:60px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.big.ok{color:var(--go)}.big.near{color:var(--gold)}.big.low{color:var(--warn)}
+.big small{font-size:22px;color:var(--muted);font-weight:600}
+.biglbl{color:var(--muted);font-size:14px;margin-top:6px}
+.biglbl b{color:var(--ink)}
+.stars{font-size:20px;letter-spacing:2px;color:var(--gold)}
+.stars .off{color:var(--line)}
+.row{display:grid;grid-template-columns:96px minmax(0,1fr) 92px;gap:12px;align-items:center;margin:4px 0 26px}
+.row .nm{font-weight:600}
+.meter{position:relative;height:12px;background:var(--panel2);border-radius:6px;margin:8px 0 30px}
+.meter.thin{height:8px;margin:6px 0 24px}
+.meter .fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--faint);transition:width .3s}
+.meter .fill.ok{background:var(--go)}.meter .fill.near{background:var(--gold)}.meter .fill.low{background:var(--warn)}
+.meter .tick{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--muted);opacity:.7}
+.meter .tg{position:absolute;top:-6px;bottom:-6px;width:3px;margin-left:-1px;background:var(--ink);border-radius:2px}
+.meter .mk{position:absolute;top:17px;font-size:11px;color:var(--accent);transform:translateX(-50%);white-space:nowrap}
+.meter.thin .mk{top:12px}
+.trend{width:100%;height:auto;display:block;background:var(--panel2);border-radius:10px}
+.check{font-weight:600}.check.ok{color:var(--go)}.check.bad{color:var(--warn)}
+.tip{background:var(--panel2);border-radius:10px;padding:12px 16px;margin-top:16px}
+.tip.warn{border-left:4px solid var(--warn)}.tip.good{border-left:4px solid var(--go)}
+.hint{color:var(--muted);font-size:14px;margin-top:8px;padding-left:4px}
+.minor{display:flex;gap:22px;flex-wrap:wrap;align-items:center;margin-top:16px;font-size:15px}
+.minor .lbl{color:var(--muted);font-size:13px;margin-right:6px}
+.second{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.second .lbl{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.second .lbl span{text-transform:none;letter-spacing:0;font-weight:400}
+.second .v{display:grid;grid-template-columns:120px minmax(0,1fr);gap:18px;align-items:center;margin-top:8px}
+.second .v b{font-size:28px;font-variant-numeric:tabular-nums}
+.pips{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}.pips i{width:30px;height:8px;border-radius:4px;background:var(--panel2)}
+.pips i.s0{background:#4a505e}.pips i.s1{background:#8a6d2a}.pips i.s2{background:#c9a43c}.pips i.s3{background:var(--gold)}.pips i.g{background:var(--warn)}.pips i.n{background:var(--accent)}
+.heard{background:var(--panel2);border-radius:10px;padding:12px 16px;margin-top:4px;font-size:20px}
+.heard .lbl{display:block;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;margin-bottom:4px}
+.t3list{margin-top:16px;border-top:1px solid var(--line)}
+.t3row{display:grid;grid-template-columns:52px minmax(0,1fr);gap:14px;padding:10px 0;border-bottom:1px solid var(--line);align-items:start}
+.t3row b{font-size:22px;font-variant-numeric:tabular-nums}
+.t3row .said{color:var(--muted);font-size:14px}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-3px}
+@keyframes sp{to{transform:rotate(360deg)}}
+#overlay{position:fixed;inset:0;background:rgba(8,9,12,.82);display:none;align-items:center;justify-content:center;padding:16px;z-index:5;overflow:auto}
+#overlay .box{background:var(--panel);border-radius:18px;max-width:640px;width:100%;padding:30px 34px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#overlay h2{margin:0 0 10px;font-size:28px}
+#overlay ol{padding-left:22px;margin:14px 0 22px}#overlay li{margin:8px 0}
+#overlay .stat{display:flex;gap:28px;margin:18px 0;flex-wrap:wrap}#overlay .stat div{min-width:110px}
+#overlay .stat b{display:block;font-size:30px;font-variant-numeric:tabular-nums}#overlay .stat span{color:var(--muted);font-size:14px}
+#overlay .acts{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+table.cmp{width:100%;border-collapse:collapse;margin:16px 0 8px;font-variant-numeric:tabular-nums}
+table.cmp th,table.cmp td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+table.cmp th{color:var(--muted);font-weight:600;font-size:13px}
+table.cmp tr.main td{font-size:20px;font-weight:650}
+table.cmp td.up{color:var(--go)}table.cmp td.down{color:var(--warn)}
+.btn{padding:12px 22px}
+.btn.alt{background:var(--panel2);color:var(--ink)}
+.muted{color:var(--muted)}
+#stale{display:none;background:#3a2a12;color:var(--gold);padding:8px 22px;font-size:14px}
+footer{color:var(--faint);font-size:13px;text-align:center;padding:8px 16px 14px}
+footer .k{opacity:.9;margin:0 2px}
+@media (max-width:760px){.res,.mapgrid{grid-template-columns:1fr}.row{grid-template-columns:80px minmax(0,1fr) 70px}nav{margin-left:0}main{padding:14px}#overlay .box{padding:22px 20px}}
+</style></head><body>
+<header>
+  <div class="brand">Silent speech practice<span id="who"></span></div>
+  <nav id="levels">
+    <button tabindex="-1" data-a="level1">1 · Find your voice<span class="ck"></span></button>
+    <button tabindex="-1" data-a="level2">2 · Sentences<span class="ck"></span></button>
+    <button tabindex="-1" data-a="level3">3 · Test<span class="ck"></span></button>
+  </nav>
+  <div class="hud"><span>Points <b id="pts">0</b></span><span id="rd" class="pill"></span><button id="mute" tabindex="-1" data-a="mute">Sound on</button></div>
+</header>
+<div id="stale">This page is newer than the running game. Stop the game (Ctrl+C) and start it again to use it.</div>
+<main>
+  <section id="stage">
+    <div id="step"></div>
+    <div id="cue"></div>
+    <div id="sub"></div>
+    <div id="bar"><div></div></div>
+    <div id="controls">
+      <button id="go" tabindex="-1" data-a="space"><span id="golbl">Start</span><kbd>Space</kbd></button>
+      <button id="skip" tabindex="-1" data-a="sentences">Move on to sentences</button>
+      <span id="recdot"><i></i><span id="secs"></span></span>
+      <span id="flash"></span>
+    </div>
+    <canvas id="c" aria-label="What the band hears"></canvas>
+  </section>
+  <section id="mapcard" class="card">
+    <h3>Where you are <span class="q">· the dot follows what the band hears right now</span></h3>
+    <div class="mapgrid">
+      <div><canvas id="map" aria-label="Hiss and body map"></canvas>
+        <div class="legend">Left to right: hiss (breath noise). Bottom to top: body (how strongly the band hears you). Aim for the green box. The dot swells when the sound changes.</div></div>
+      <div id="side"></div>
+    </div>
+  </section>
+  <section id="panel"></section>
+</main>
+<footer><span class="k">Space</span> start / continue &nbsp;·&nbsp; <span class="k">R</span> redo last sentence &nbsp;·&nbsp; <span class="k">1</span><span class="k">2</span><span class="k">3</span> steps &nbsp;·&nbsp; <span class="k">M</span> sound</footer>
+<div id="overlay"><div class="box" id="obox"></div></div>
+<script>
+const $ = id => document.getElementById(id);
+let S = null, prev = {}, muted = false, actx = null;
+try { muted = localStorage.getItem("sg_muted") === "1"; } catch (e) {}
+
+// ---- sound cues: you can keep your eyes on the words ----
+function tone(seq) {
+  if (muted) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    let t = actx.currentTime + 0.01;
+    for (const [f, d, v] of seq) {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = "sine"; o.frequency.value = f; o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v || 0.12, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.start(t); o.stop(t + d + 0.02); t += d * 0.85;
+    }
+  } catch (e) {}
+}
+const SND = {start: [[660, .09], [880, .12]], stop: [[880, .09], [590, .14]], cue: [[740, .12]],
+  hit: [[660, .1], [830, .1], [990, .18]], miss: [[300, .22, .08]], done: [[523, .12], [659, .12], [784, .12], [1047, .3]]};
+
+// ---- input: one action per press, never a repeat, never a double from a focused button ----
+async function act(a) {
+  if (a === "mute") { muted = !muted; try { localStorage.setItem("sg_muted", muted ? "1" : "0"); } catch (e) {} render(S); return; }
+  tone([]);  // unlock audio on the first gesture
+  try { await fetch("/key", {method: "POST", body: a}); } catch (e) {}
+  poll(true);
+}
+addEventListener("keydown", e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  let a = null;
+  if (e.code === "Space") a = "space";
+  else if (e.key === "Enter") a = (S && /_done$/.test(S.phase)) ? "again" : "space";
+  else if (k === "r") a = "redo";
+  else if ("123".includes(e.key) && e.key !== "") a = "level" + e.key;
+  else if (k === "m") a = "mute";
+  if (a) { e.preventDefault(); act(a); }
+});
+addEventListener("keyup", e => { if (e.code === "Space") e.preventDefault(); });
+document.addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b) act(b.dataset.a); });
+
+// ---- canvases: sized to the screen's pixels, drawn every animation frame ----
+function fit(c) {
+  const r = devicePixelRatio || 1, w = Math.round(c.clientWidth * r), h = Math.round(c.clientHeight * r);
+  if (w && h && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; }
+  return r;
+}
+
+// The live trace. Each 20 ms frame has a fixed number (trace_end counts frames), so a frame is stored once and
+// stays put; the view scrolls at a steady 50 frames a second a little behind the newest frame, and eases its speed
+// to stay there. No jumps when a poll comes in late or early.
+const RING = 1024, ring = new Float32Array(RING), ringAt = new Float64Array(RING).fill(-1);
+const VIEW = 300, LAG = 6;  // frames shown (6 s), frames behind the newest
+let newest = -1, playhead = -1, lastT = 0, speechDb = 8;
+function addTrace(s) {
+  speechDb = s.speech_db;
+  const v = s.trace || [], end = s.trace_end;
+  if (end === undefined) return;
+  if (newest >= 0 && (end < newest - 100 || end > newest + 400)) { ringAt.fill(-1); playhead = -1; }  // a new board, or the clock jumped
+  for (let i = 0; i < v.length; i++) { const f = end - v.length + i; ring[f % RING] = v[i]; ringAt[f % RING] = f; }
+  newest = end;
+  if (playhead < 0) playhead = end - LAG;
+}
+function drawTrace(t) {
+  const c = $("c"), r = fit(c), x = c.getContext("2d"), W = c.width, H = c.height;
+  const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0; lastT = t;
+  if (newest >= 0) {
+    const err = (newest - LAG) - playhead;
+    if (Math.abs(err) > 60) playhead = newest - LAG;  // far off (a stall): catch up at once
+    else playhead += dt * 50 * Math.max(0.5, Math.min(1.6, 1 + err / 12));
+    playhead = Math.min(playhead, newest);  // never past what we have
+  }
+  x.clearRect(0, 0, W, H);
+  const pad = 6 * r, y = d => H - pad - Math.max(0, Math.min(40, d)) / 40 * (H - 2.5 * pad);
+  x.font = `${11 * r}px system-ui`; x.lineWidth = r;
+  for (const [d, label, col] of [[speechDb, "signal", "#3b4252"], [30, "too loud", "#5a3a35"]]) {
+    x.strokeStyle = col; x.setLineDash([5 * r, 5 * r]); x.beginPath(); x.moveTo(0, Math.round(y(d)) + .5); x.lineTo(W, Math.round(y(d)) + .5); x.stroke(); x.setLineDash([]);
+    x.fillStyle = "#6b7383"; x.fillText(label, 6 * r, y(d) - 4 * r);
+  }
+  if (playhead < 0) return;
+  const bw = W / VIEW, head = Math.floor(playhead), frac = playhead - head;
+  for (let f = head - VIEW; f <= head; f++) {
+    if (f < 0 || ringAt[f % RING] !== f) continue;
+    const d = ring[f % RING], top = y(d), px = W - (head - f + frac) * bw;
+    x.fillStyle = d > 30 ? "#e5604d" : d > speechDb ? "#3fb97f" : "#454c5a";
+    x.fillRect(px - bw, top, bw + 0.75, H - pad - top);
+  }
+}
+
+// The step 1 map: hiss across, body up. The live dot glides toward each new reading.
+const ZC = {zone: "#3fb97f", hissy: "#e8a33d", whisper: "#e5604d", little: "#6b7383", voice: "#e5604d"};
+const dot = {x: null, y: null, tx: null, ty: null, r: 0, a: 0, zone: "little"};
+function drawMap() {
+  const c = $("map");
+  if (!S || !S.zone || $("mapcard").style.display === "none") return;
+  const r = fit(c), x = c.getContext("2d"), W = c.width, H = c.height, Z = S.zone, [h0, h1] = Z.range.hiss, [b0, b1] = Z.range.body;
+  const m = 26 * r, X = h => m + (Math.max(h0, Math.min(h1, h)) - h0) / (h1 - h0) * (W - 1.5 * m), Y = b => H - m - (Math.max(b0, Math.min(b1, b)) - b0) / (b1 - b0) * (H - 1.6 * m);
+  x.clearRect(0, 0, W, H);
+  const box = (a, b, c_, d, fill) => { x.fillStyle = fill; x.fillRect(X(a), Y(d), X(b) - X(a), Y(c_) - Y(d)); };
+  box(h0, h1, b0, Z.body_min, "rgba(107,115,131,.16)");
+  box(h0, h1, Z.body_loud, b1, "rgba(229,96,77,.14)");
+  box(Z.hiss_max, h1, Z.body_min, Z.body_loud, "rgba(232,163,61,.12)");
+  box(Z.whisper_hiss, h1, Z.whisper_body, Z.body_loud, "rgba(229,96,77,.16)");
+  box(h0, Z.hiss_max, Z.body_min, Z.body_loud, "rgba(63,185,127,.20)");
+  x.strokeStyle = "rgba(63,185,127,.7)"; x.lineWidth = 1.5 * r; x.strokeRect(X(h0), Y(Z.body_loud), X(Z.hiss_max) - X(h0), Y(Z.body_min) - Y(Z.body_loud));
+  x.font = `600 ${12 * r}px system-ui`; x.textAlign = "center";
+  const lab = (t, h, b, col) => { x.fillStyle = col; x.fillText(t, X(h), Y(b)); };
+  lab("THE ZONE", (h0 + Z.hiss_max) / 2, Z.body_loud - 2, "#3fb97f");
+  lab("breathy", (Z.hiss_max + Z.whisper_hiss) / 2, Z.body_min + 1.2, "#e8a33d");
+  lab("whisper", (Z.whisper_hiss + h1) / 2, Z.body_loud - 2, "#e5604d");
+  lab("too little", (h0 + h1) / 2, Z.body_min / 2, "#9aa2b1");
+  lab("out loud", (h0 + h1) / 2, (Z.body_loud + b1) / 2 + 0.5, "#e5604d");
+  x.font = `${11 * r}px system-ui`; x.fillStyle = "#6b7383";
+  x.textAlign = "left"; x.fillText("less hiss", X(h0), H - 8 * r);
+  x.textAlign = "right"; x.fillText("more hiss →", X(h1), H - 8 * r);
+  x.save(); x.translate(12 * r, Y((b0 + b1) / 2)); x.rotate(-Math.PI / 2); x.textAlign = "center"; x.fillText("body →", 0, 0); x.restore();
+  // reference marks: where Asa's takes and the friends' sit
+  x.textAlign = "left";
+  for (const [n, [h, b]] of Object.entries(Z.marks)) {
+    x.strokeStyle = "#7fb3ff"; x.lineWidth = 1.2 * r; x.beginPath(); x.arc(X(h), Y(b), 4 * r, 0, 7); x.stroke();
+    x.fillStyle = "#7fb3ff"; x.fillText(n === "whisper" || n === "no air" ? "Asa, " + n : n, X(h) + 7 * r, Y(b) + 4 * r);
+  }
+  // your tries this session
+  const tries = S.tries || [];
+  tries.forEach((t, i) => {
+    if (t.hiss === null) t = {...t, hiss: h0 + 0.5};
+    const last = i === tries.length - 1;
+    x.fillStyle = ZC[t.zone]; x.globalAlpha = last ? 1 : 0.55;
+    x.beginPath(); x.arc(X(t.hiss), Y(t.body), (last ? 6 : 4.5) * r, 0, 7); x.fill();
+    if (last) { x.strokeStyle = "#eef0f4"; x.lineWidth = 2 * r; x.beginPath(); x.arc(X(t.hiss), Y(t.body), 10 * r, 0, 7); x.stroke(); }
+    x.globalAlpha = 1;
+  });
+  // the live dot
+  const d = S.dot;
+  if (d) {
+    if (d.speech && d.hiss !== null) { dot.tx = X(d.hiss); dot.ty = Y(d.body); dot.zone = d.zone; }
+    else if (dot.tx === null) { dot.tx = X((h0 + Z.hiss_max) / 2); dot.ty = Y(Math.min(d.body, Z.body_min - 1)); }
+    else dot.ty = dot.ty + (Y(Math.min(d.body, b1)) - dot.ty) * 0.02;  // quiet: sinks slowly
+    if (dot.x === null) { dot.x = dot.tx; dot.y = dot.ty; }
+    dot.x += (dot.tx - dot.x) * 0.18; dot.y += (dot.ty - dot.y) * 0.18;
+    dot.r += ((9 + 12 * (d.speech ? d.change : 0)) - dot.r) * 0.25;
+    dot.a += ((d.speech ? 1 : 0.3) - dot.a) * 0.15;
+    x.globalAlpha = dot.a; x.fillStyle = ZC[dot.zone];
+    x.beginPath(); x.arc(dot.x, dot.y, dot.r * r, 0, 7); x.fill();
+    x.globalAlpha = dot.a * 0.35; x.beginPath(); x.arc(dot.x, dot.y, dot.r * r * 1.9, 0, 7); x.fill();
+    x.globalAlpha = 1;
+  }
+}
+function frame(t) { drawTrace(t); drawMap(); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+
+// ---- panels ----
+const pct = (q, [a, b]) => Math.max(0, Math.min(100, (q - a) / (b - a) * 100));
+function marks(m, rng) {  // speakers close together share one label
+  const pts = Object.entries(m).map(([n, q]) => [n, pct(q, rng)]).sort((a, b) => a[1] - b[1]), groups = [];
+  for (const [n, x] of pts) { const g = groups[groups.length - 1]; if (g && x - g.x1 < 9) { g.names.push(n); g.x1 = x; } else groups.push({names: [n], x0: x, x1: x}); }
+  return groups.map(g => `<div class="mk" style="left:${(g.x0 + g.x1) / 2}%">${g.names.join(" · ")}</div>`).join("") +
+    pts.map(([, x]) => `<div class="tick" style="left:${x}%"></div>`).join("");
+}
+function starStr(n) { return "★".repeat(n) + `<span class="off">${"★".repeat(3 - n)}</span>`; }
+const fx = (v, d = 1) => v == null ? "–" : (+v).toFixed(d);
+const sign = (v, d = 1) => v == null ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "±") + Math.abs(v).toFixed(d);
+function shapeWord(a, T) { return a >= T.shape ? ["On target", "ok"] : a >= T.shape_low ? ["Close", "near"] : ["Low · where Mike and Colin sit", "low"]; }
+function esc(t) { return String(t ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+const dotsHtml = (n, of) => `<span class="dots">${Array.from({length: of}, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>`;
+
+function trendSvg(tr, T) {  // each sentence's Shape (dots) and the running average (line), against the target
+  if (!tr || tr.length < 2) return "";
+  const W = 600, H = 96, [lo, hi] = T.shape_range, n = tr.length;
+  const X = i => 14 + i * (W - 28) / Math.max(1, n - 1), Y = v => H - 10 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (H - 20);
+  const dots = tr.map((p, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(p[0]).toFixed(1)}" r="4" fill="#6b7383"/>`).join("");
+  const line = tr.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+  return `<svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="Shape over your sentences">
+    <line x1="0" x2="${W}" y1="${Y(T.shape)}" y2="${Y(T.shape)}" stroke="#eef0f4" stroke-opacity=".6" stroke-width="1.5" stroke-dasharray="6 6"/>
+    <text x="${W - 6}" y="${Y(T.shape) - 6}" fill="#9aa2b1" font-size="13" text-anchor="end">target</text>
+    ${dots}<path d="${line}" fill="none" stroke="#3fb97f" stroke-width="3" stroke-linejoin="round"/></svg>
+    <div class="legend">Dots: each sentence. Line: your average of the last ${T.avg_n}. The line is what counts.</div>`;
+}
+
+function readerWord(x) { return x >= 90 ? "Asa level" : x >= 75 ? "very readable" : x >= 50 ? "getting there" : x >= 25 ? "partly readable" : "hard to read"; }
+function readerBlock(s, r) {  // the recognizer's view: secondary in step 2, since it's Asa's model
+  if (s.reader === "off") return "";
+  let v = "";
+  if (r.guard) v = `<b class="muted">–</b><span class="muted">no reading: fix the warning first</span>`;
+  else if (r.reader === "pending") v = `<b><span class="spin"></span></b><span class="muted">${s.reader === "warming" ? "warming up (the first one takes ~30 s)" : "reading…"}</span>`;
+  else if (typeof r.reader !== "number") v = `<b class="muted">–</b><span class="muted">didn't answer for this one</span>`;
+  else v = `<b>${Math.max(0, r.reader)}</b><div><div class="muted" style="font-size:14px">${readerWord(r.reader)} · Asa's typical take = 100</div>
+      <div class="meter thin"><div class="fill" style="width:${pct(r.reader, [0, 120])}%"></div>${marks(s.marks.reader, [0, 120])}</div></div>`;
+  return `<div class="second"><div class="lbl">The recognizer's view <span>· this sentence, from a model trained only on Asa: a second opinion</span></div><div class="v">${v}</div></div>`;
+}
+
+function shapeMeter(a, T, s) {
+  const [, cls] = shapeWord(a, T);
+  return `<div class="meter"><div class="fill ${cls}" style="width:${pct(a, T.shape_range)}%"></div><div class="tg" style="left:${pct(T.shape, T.shape_range)}%"></div>${marks(s.marks.shape, T.shape_range)}</div>`;
+}
+
+function sentencePanel(s) {
+  const r = s.last, T = s.targets, A = s.avg;
+  let pips = "";
+  for (let i = 0; i < s.n_total; i++) { const p = s.past[i]; pips += `<i class="${p ? (p.guard ? "g" : "s" + p.stars) : ""}"></i>`; }
+  if (!r) return `<div class="card"><h3>How it scores you</h3>
+    <div class="row" style="margin-top:6px"><div class="nm">Shape</div><div>does each sound come out different from the last? This is the main score, and it's <b>averaged over your last ${T.avg_n} sentences</b>: one sentence on its own says little, your habit says a lot.</div><div></div></div>
+    <div class="row"><div class="nm">Band</div><div>does the band hear you clearly? Just a check.</div><div></div></div>
+    <div class="row" style="margin-bottom:6px"><div class="nm">Pace</div><div>a hint if you're much slower or faster than normal talking.</div><div></div></div>
+    ${s.reader !== "off" ? `<div class="muted" style="margin-top:10px">Plus <b>the recognizer's view</b>: a model trained on Asa checks how well it can follow you. A second opinion.</div>` : ""}
+    <div class="pips">${pips}</div></div>`;
+  const tipCls = r.guard || !r.band_ok ? "warn" : A && A.shape >= T.shape ? "good" : "";
+  let head;
+  if (A) {
+    const [word, cls] = shapeWord(A.shape, T);
+    head = `<div class="res"><div><div class="big ${cls}">${A.shape.toFixed(1)}</div>
+        <div class="biglbl"><b>${word}</b> · target ${T.shape}</div>
+        <div class="biglbl">This sentence: ${r.guard ? "not counted" : r.shape.toFixed(1)}</div></div>
+      <div>${shapeMeter(A.shape, T, s)}${trendSvg(s.trend, T)}</div></div>`;
+  } else head = `<div class="big muted">–</div><div class="biglbl">No clean sentence yet: fix the warning below.</div>`;
+  return `<div class="card"><h3>Your shape${A ? ` <span class="q">· average of your last ${A.n} clean sentence${A.n === 1 ? "" : "s"}</span>` : ""}</h3>
+    ${head}
+    <div class="tip ${tipCls}">${esc(r.tip)}</div>
+    ${r.hint ? `<div class="hint">${esc(r.hint)}</div>` : ""}
+    <div class="minor">
+      <span><span class="lbl">Band</span><span class="check ${r.band_ok ? "ok" : "bad"}">${r.band_ok ? "✓ hears you" : "✗ barely hears you"}</span></span>
+      <span title="1: a clean take the band heard · 2: this sentence on target · 3: your average on target"><span class="lbl">Stars</span><span class="stars">${r.guard ? '<span class="muted">–</span>' : starStr(r.stars)}</span></span>
+      <span class="muted" style="font-size:14px">${esc(r.text)}</span>
+    </div>
+    ${s.recognizer !== "off" ? `<div class="heard" style="margin-top:10px"><span class="lbl">What it heard${r.matched != null ? ` · ${r.matched} of ${r.words} words` : ""}</span>${heardText(r, s.recognizer)}</div>` : ""}
+    ${readerBlock(s, r)}
+    <div class="pips">${pips}</div></div>`;
+}
+
+function checkPanel(s) {
+  let pips = "";
+  for (let i = 0; i < s.n_total; i++) pips += `<i class="${i < s.n_done ? "n" : ""}"></i>`;
+  const before = s.test.block === "before";
+  return `<div class="card"><h3>Check · ${before ? "before practice" : "after practice"}</h3>
+    <div>${before ? "A quick baseline before any coaching." : "The same kind of check again, with new sentences."} No scores or tips here: just mouth each sentence the way you naturally would. If you start too early, press <span class="k">R</span> to redo it.</div>
+    <div class="pips">${pips}</div></div>`;
+}
+
+const SUBNAME = {fit: "The band", whisper: "Edge one: a whisper", none: "Edge two: no air", middle: "The middle", move: "Make it move"};
+function sidePanel(s) {  // step 1, beside the map
+  const t = s.last_try, mid = s.middle || [0, 2], mv = s.move || [0, 5];
+  const parts = [`<div class="prog"><span class="lbl">Find the zone</span>${dotsHtml(mid[0], mid[1])}</div>`,
+    `<div class="prog"><span class="lbl">Move in it</span>${dotsHtml(mv[0], mv[1])}</div>`];
+  if (s.sub === "middle" || s.sub === "move") parts.push(`<div class="cuebox">${esc(s.cue)}<div class="nose">${esc(s.nose)}</div></div>`);
+  else if (s.sub === "fit" || !s.sub) parts.push(`<div class="muted" style="font-size:15px">First the band, then the two things to avoid, then the middle.</div>`);
+  else parts.push(`<div class="muted" style="font-size:15px">Doing it wrong on purpose shows you where wrong is on the map. Then you'll aim for the green.</div>`);
+  if (t) {
+    const word = {zone: "In the zone", hissy: "Breathy", whisper: "Whisper", little: "Too little", voice: "Out loud"}[t.zone];
+    parts.push(`<div class="verdict ${t.zone}">Last try: ${word}${t.sub === "move" || t.sub === "middle" ? ` · shape ${fx(t.shape)}${t.zone === "zone" && t.sub === "move" ? (t.good ? " ✓" : ` (aim for ${s.zone.step1_shape})`) : ""}` : ""}</div>`);
+  }
+  if (s.in_zone && s.in_zone[1]) parts.push(`<div class="legend">${s.in_zone[0]} of ${s.in_zone[1]} tries in the zone so far.</div>`);
+  return parts.join("");
+}
+
+function testPanel(s) {  // step 3: what the recognizer heard, readability first
+  const res = s.results || [], rec = s.recognizer, rdr = s.reader;
+  const status = rec === "off" ? "Transcripts off: start the game with --silent-url (the deployed recognizer) to see what it heard."
+    : rec === "warming" ? "The recognizer is starting up (a minute or two on the first sentence)." : "";
+  const read = r => r.guard === "nothing" ? `<b class="muted">–</b>` : r.reader === "pending" ? `<b><span class="spin"></span></b>` : typeof r.reader === "number" ? `<b>${r.reader}</b>` : `<b class="muted">–</b>`;
+  const heard = r => r.heard === "pending" ? `<span class="spin"></span> <span class="muted">listening back…</span>` : r.heard === "error" ? `<span class="muted">no answer this time</span>`
+    : r.heard === null || r.heard === undefined ? `<span class="muted">${rec === "off" ? "transcripts off" : "nothing to send"}</span>` : r.heard === "" ? `<span class="muted">(nothing clear)</span>` : esc(r.heard);
+  if (!res.length) return `<div class="card"><h3>The test</h3><div>${TEST_N(s)} sentences. Mouth each one the way you've practised; the recognizer shows what it heard and how readable you were.</div>
+    ${rdr === "off" ? `<div class="muted" style="margin-top:10px">Readability is off (no GPU).</div>` : ""}${status ? `<div class="muted" style="margin-top:10px">${status}</div>` : ""}</div>`;
+  const r = res[res.length - 1];
+  const head = `<div class="res"><div><div class="big ${typeof r.reader === "number" ? (r.reader >= 75 ? "ok" : r.reader >= 40 ? "near" : "low") : "muted"}">${r.reader === "pending" ? '<span class="spin"></span>' : typeof r.reader === "number" ? r.reader : "–"}</div>
+      <div class="biglbl"><b>readability</b>${typeof r.reader === "number" ? " · " + readerWord(r.reader) : rdr === "off" ? " · off" : ""}</div><div class="biglbl">Asa's typical take = 100</div></div>
+    <div><div class="heard"><span class="lbl">What it heard</span>${heard(r)}</div>
+      <div class="biglbl" style="margin-top:8px">You mouthed: ${esc(r.text)}${r.matched != null ? ` · <b>${r.matched} of ${r.words}</b> words` : ""}</div></div></div>`;
+  const rows = res.slice(0, -1).reverse().map(x => `<div class="t3row">${read(x)}<div>${heard(x)}<div class="said">${esc(x.text)}${x.matched != null ? ` · ${x.matched} of ${x.words} words` : ""}</div></div></div>`).join("");
+  return `<div class="card"><h3>The test <span class="q">· sentence ${res.length} of ${TEST_N(s)}</span></h3>${head}${status ? `<div class="hint">${status}</div>` : ""}${rows ? `<div class="t3list">${rows}</div>` : ""}</div>`;
+}
+const TEST_N = s => s.n_total || 5;
+
+// What the recognizer heard for one sentence, under what you meant to say
+function heardText(x, rec) {
+  return x.heard === "pending" ? `<span class="spin"></span> <span class="muted">listening back…</span>` : x.heard === "error" ? `<span class="muted">no answer this time</span>`
+    : x.heard === null || x.heard === undefined ? `<span class="muted">${rec === "off" ? "transcripts off" : "nothing to send"}</span>` : x.heard === "" ? `<span class="muted">(nothing clear)</span>` : esc(x.heard);
+}
+function heardRows(list, rec) {
+  return list.map(x => `<div class="t3row"><b class="${x.matched != null ? "" : "muted"}" style="font-size:18px;min-width:64px">${x.matched != null ? `${x.matched}/${x.words}` : "–"}</b>
+    <div>${heardText(x, rec)}<div class="said">said: ${esc(x.text)}</div></div></div>`).join("");
+}
+function wordsCell(side) {
+  if (!side || !side.heard_n) return side && side.heard_pending ? `<span class="spin"></span>` : "–";
+  return `${Math.round(100 * side.matched / Math.max(1, side.words))}% <span class="muted" style="font-size:13px;font-weight:400">(${side.matched}/${side.words})</span>`;
+}
+
+function compareTable(c, s) {
+  const b = c.before, a = c.after || {}, T = s.targets;
+  const cell = d => d ? `<td class="${d.ci[0] > 0 ? "up" : d.ci[1] < 0 ? "down" : ""}">${sign(d.change)} <span class="muted" style="font-size:13px;font-weight:400">[${sign(d.ci[0])}, ${sign(d.ci[1])}]</span></td>` : `<td class="muted">–</td>`;
+  const pend = (a.reader_pending || 0) + (b.reader_pending || 0);
+  let rows = "";
+  if (s.recognizer !== "off") {
+    const ch = b.heard_n && a.heard_n ? sign(Math.round(100 * a.matched / Math.max(1, a.words) - 100 * b.matched / Math.max(1, b.words))) + " pts" : "–";
+    rows += `<tr class="main"><td>Words it got right</td><td>${wordsCell(b)}</td><td>${wordsCell(a)}</td><td>${ch}</td></tr>`;
+  }
+  rows += `<tr${s.recognizer === "off" ? ' class="main"' : ""}><td>Shape <span class="muted" style="font-size:13px;font-weight:400">(target ${T.shape})</span></td><td>${fx(b.shape, 2)}</td><td>${fx(a.shape, 2)}</td>${cell(c.shape)}</tr>`;
+  if (s.reader !== "off") rows += `<tr><td>Readability <span class="muted" style="font-size:13px;font-weight:400">(Asa's typical = 100)</span></td><td>${fx(b.reader, 0)}</td><td>${fx(a.reader, 0)}</td>${pend ? `<td><span class="spin"></span> reading ${pend}</td>` : cell(c.reader)}</tr>`;
+  rows += `<tr><td>Pace, syll/s</td><td>${fx(b.pace)}</td><td>${fx(a.pace)}</td><td class="muted">${a.pace != null && b.pace != null ? sign(a.pace - b.pace) : "–"}</td></tr>
+    <tr><td>Clean sentences</td><td>${b.clean} of ${b.n}</td><td>${a.n ? a.clean + " of " + a.n : "–"}</td><td></td></tr>`;
+  return `<table class="cmp"><tr><th></th><th>Before</th><th>After</th><th>Change [95% range]</th></tr>${rows}</table>`;
+}
+
+function overlay(s) {
+  const o = $("overlay"), b = $("obox"), p = s.phase, T = s.targets, test = s.test;
+  let h = "";
+  if (s.lost) h = `<h2>Band lost</h2><p>Plug the band back in or turn it on. It reconnects by itself, and your scores are kept.</p><p class="muted"><span class="spin"></span> Waiting for the band…</p>`;
+  else if (p === "intro") h = `<h2>Silent speech practice${s.name && s.name !== "player" ? ", " + esc(s.name) : ""}</h2>
+    <p class="muted">Put the band on, snug against the side of your throat. Then three steps:</p>
+    <ol><li><b>Find your voice.</b> The kind of silent speech the band reads: lips closed, a little breath through the nose, words shaped with the tongue. Not a whisper.</li>
+    <li><b>Sentences.</b> Practise it on sentences, with a score for how much your sound changes.</li>
+    <li><b>Test.</b> The recognizer reads you and shows what it heard.</li></ol>
+    ${test ? `<p class="muted">Today's plan: step 1, a short check (${test.n} sentences, no scores), practice with tips, then the check again with new sentences.</p>` : ""}
+    <div class="acts"><button class="btn" tabindex="-1" data-a="space">Start <kbd class="k">Space</kbd></button></div>
+    <p class="muted" style="margin-top:16px;font-size:14px">Press <span class="k">Space</span> to start each try; it stops by itself when you go quiet. First it measures the quiet for 3 seconds, so hold still when you start.</p>`;
+  else if (p === "l1_done") h = `<h2>You found it ✓</h2><p>That's the feel: lips closed, a little air, the words in your mouth, and the sound moving.</p>
+    <div class="stat"><div><b>${s.in_zone ? s.in_zone[0] + "<small class='muted' style='font-size:16px'> / " + s.in_zone[1] + "</small>" : "–"}</b><span>tries in the zone</span></div><div><b>${s.points}</b><span>points</span></div></div>
+    <div class="acts"><button class="btn" tabindex="-1" data-a="space">${test && test.next === "before" ? `Next: the check (${test.n} sentences, no scores)` : "Next: sentences"} <kbd class="k">Space</kbd></button><button class="btn alt" tabindex="-1" data-a="again">Step 1 again <kbd class="k">Enter</kbd></button></div>`;
+  else if (p === "before_done") h = `<h2>Check done</h2><p>That's your baseline. Now practice: sentences with scores and tips.</p>
+    ${s.recognizer !== "off" && s.test_rows ? `<p style="margin:8px 0 4px"><b>Words it got right: ${wordsCell(s.compare && s.compare.before)}</b></p>
+      <div class="t3list" style="max-height:34vh;overflow:auto;text-align:left">${heardRows(s.test_rows.before, s.recognizer)}</div>` : ""}
+    <p class="muted">The thing to work on is <b style="color:var(--ink)">Shape</b>, averaged over your last ${T.avg_n} sentences. After ${test.practice_needed} rounds you'll do the check again, with new sentences.</p>
+    <div class="acts"><button class="btn" tabindex="-1" data-a="space">Start practice <kbd class="k">Space</kbd></button></div>`;
+  else if (p === "l2_done" && s.round) {
+    const r = s.round, [word, cls] = r.shape != null ? shapeWord(r.shape, T) : ["", ""];
+    const after = test && test.next === "after", ready = after && test.practice_rounds >= test.practice_needed;
+    const acts = after ? (ready
+        ? `<button class="btn" tabindex="-1" data-a="space">Final check <kbd class="k">Space</kbd></button><button class="btn alt" tabindex="-1" data-a="again">Another round <kbd class="k">Enter</kbd></button>`
+        : `<button class="btn" tabindex="-1" data-a="space">Round ${test.practice_rounds + 1} of ${test.practice_needed} <kbd class="k">Space</kbd></button><button class="btn alt" tabindex="-1" data-a="after">Final check now</button>`)
+      : `<button class="btn" tabindex="-1" data-a="again">Another round <kbd class="k">Enter</kbd></button><button class="btn alt" tabindex="-1" data-a="space">${test ? "Keep practicing" : "Next: the test"} <kbd class="k">Space</kbd></button>`;
+    h = `<h2>Round complete</h2><p class="muted">${r.n} sentences, ${r.clean} clean.</p>
+    <div class="stat"><div><b class="big ${cls}" style="font-size:44px">${fx(r.shape)}</b><span>your shape this round · <b style="display:inline;font-size:14px;color:var(--ink)">${word}</b><br>target ${T.shape} · Asa 4.4 · Mike 3.2 · Colin 3.0</span></div>
+      <div><b>${r.stars}<small class="muted" style="font-size:16px"> / ${3 * r.n}</small></b><span>stars</span></div></div>
+    <p class="muted" style="font-size:15px">${r.reader !== null ? `Recognizer's view, typical: <b style="color:var(--ink)">${r.reader}</b> (Asa 100 · Mike 28 · Colin 22). ` : ""}Pace: ${fx(r.pace)} syllables/s.</p>
+    <div class="acts">${acts}</div>`;
+  } else if (p === "test_done" && s.compare) {
+    const c = s.compare, d = c.shape;
+    const verdict = !d ? "Not enough clean sentences on one side to compare." :
+      d.ci[0] > 0 ? "Shape went up, and the whole range is above zero." :
+      d.ci[1] < 0 ? "Shape went down, and the whole range is below zero." :
+      "No clear change yet: the range includes zero. With this few sentences only a big change shows clearly.";
+    const tr = s.test_rows || {before: [], after: []};
+    const lists = s.recognizer === "off" ? "" : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px;text-align:left">
+        <div><div class="lbl" style="margin-bottom:6px">Before: what it heard</div><div class="t3list" style="max-height:34vh;overflow:auto">${heardRows(tr.before, s.recognizer)}</div></div>
+        <div><div class="lbl" style="margin-bottom:6px">After: what it heard</div><div class="t3list" style="max-height:34vh;overflow:auto">${heardRows(tr.after, s.recognizer)}</div></div></div>`;
+    h = `<h2>Before vs after</h2><p class="muted">${test.n} sentences each, different sentences before and after, ${test.practice_rounds} practice round${test.practice_rounds === 1 ? "" : "s"} in between.</p>
+      ${compareTable(c, s)}<p class="muted" style="font-size:15px">Shape: ${verdict}</p>${lists}
+      <div class="acts"><button class="btn" tabindex="-1" data-a="space">Keep practicing <kbd class="k">Space</kbd></button></div>`;
+  } else if (p === "l3_done" && s.round) {
+    const r = s.round, list = (s.results || []).map(x => `<div class="t3row"><b>${typeof x.reader === "number" ? x.reader : x.reader === "pending" ? '<span class="spin"></span>' : "–"}</b><div>${x.heard === "pending" ? '<span class="spin"></span>' : esc(x.heard || (x.heard === "" ? "(nothing clear)" : "–"))}<div class="said">${esc(x.text)}</div></div></div>`).join("");
+    h = `<h2>Test done</h2>
+    <div class="stat"><div><b>${r.reader ?? "–"}</b><span>readability, typical<br>Asa 100 · Mike 28 · Colin 22</span></div>
+      ${r.heard_n ? `<div><b>${r.matched}<small class="muted" style="font-size:16px"> / ${r.words}</small></b><span>words it got</span></div>` : ""}</div>
+    ${r.pending ? `<p class="muted"><span class="spin"></span> ${r.pending} still coming back…</p>` : ""}
+    <div class="t3list" style="max-height:40vh;overflow:auto">${list}</div>
+    <div class="acts" style="margin-top:16px"><button class="btn" tabindex="-1" data-a="space">Test again <kbd class="k">Space</kbd></button><button class="btn alt" tabindex="-1" data-a="level2">Back to sentences</button></div>`;
+  }
+  if (h !== prev.overlay) { b.innerHTML = h; prev.overlay = h; }
+  o.style.display = h ? "flex" : "none";
+}
+
+function setHtml(el, key, html) { if (prev[key] !== html) { el.innerHTML = html; prev[key] = html; } }
+
+function render(s) {
+  if (!s) return;
+  $("stale").style.display = s.trace_end === undefined ? "block" : "none";
+  $("mute").textContent = muted ? "Sound off" : "Sound on";
+  $("who").textContent = s.name && s.name !== "player" ? "· " + s.name : "";
+  $("pts").textContent = s.points;
+  const rd = $("rd"), p = s.phase, step3 = s.level === 3 || /^(t3_|l3_done)/.test(p);
+  const st = step3 && s.recognizer !== "off" ? s.recognizer : s.reader;
+  rd.className = "pill " + st;
+  rd.textContent = {ready: "Recognizer on", warming: "Recognizer warming up", off: "Recognizer off"}[st] || "";
+  const checking = /^test_(ready|rec)$/.test(p);
+  $("levels").classList.toggle("locked", checking);
+  document.querySelectorAll("#levels button").forEach(b => {
+    const n = +b.dataset.a.slice(-1); b.classList.toggle("on", !checking && n === s.level); b.querySelector(".ck").textContent = (s.done || []).includes(n) ? "✓" : "";
+  });
+  const cue = $("cue"), go = $("go"), bar = $("bar");
+  let step = "", c = "", sb = "", btn = "", cls = "";
+  const rec = /_rec$/.test(p), step1 = p === "fit" || /^v_/.test(p);
+  if (p === "cal") { step = "Getting ready"; c = "Hold still"; sb = esc(s.message || "Measuring the quiet, so it knows what silence looks like."); cls = "still"; }
+  else if (p === "fit") { step = "Step 1 · Find your voice · The band"; c = "Breathe normally"; sb = "Relaxed, through your nose, for a few seconds. It's checking the band can hear you breathe."; cls = "still"; }
+  else if (step1) {
+    step = `Step 1 · Find your voice · ${SUBNAME[s.sub] || ""}`; c = s.prompt; btn = rec ? "Stop" : "Start"; cls = s.sub === "middle" || s.sub === "move" ? "mouth" : "";
+    const how = {whisper: "Mouth open, a normal whisper, as if to someone next to you. Watch the dot jump right, into the hiss: that's what to avoid.",
+      none: "Hold your breath first, then mouth it with no air at all. Watch the dot sink: that's the other thing to avoid.",
+      middle: "Now the middle: lips closed, a little breath through your nose, the words shaped inside your mouth. Get the dot into the green.",
+      move: "Same feel, and make the sound move: really different vowels, shaped with your tongue."}[s.sub] || "";
+    sb = rec ? "Go ahead. It stops when you go quiet." : (s.message ? `<b style="color:var(--ink)">${esc(s.message)}</b> ` : "") + esc(how);
+  } else if (checking) {
+    step = `Check ${s.test.block === "before" ? "before" : "after"} practice · Sentence ${Math.min(s.n_done + 1, s.n_total)} of ${s.n_total}`;
+    c = s.sentence; btn = rec ? "Stop" : "Start";
+    sb = rec ? "Mouth it silently. It stops when you go quiet." : esc(s.message || "No scores here. Read it, press Space, and mouth it the way you naturally would.");
+  } else if (p.startsWith("sent")) {
+    step = `Step 2 · Sentence ${Math.min(s.n_done + 1, s.n_total)} of ${s.n_total}`;
+    c = s.sentence; btn = rec ? "Stop" : "Start";
+    sb = rec ? "Mouth it silently. It stops when you go quiet." : esc(s.message || "Read it, then press Space and mouth it silently.");
+  } else if (p.startsWith("t3")) {
+    step = `Step 3 · Test · Sentence ${Math.min(s.n_done + 1, s.n_total)} of ${s.n_total}`;
+    c = s.sentence; btn = rec ? "Stop" : "Start";
+    sb = rec ? "Mouth it silently. It stops when you go quiet." : esc(s.message || "Read it, then press Space and mouth it the way you practised.");
+  }
+  $("step").textContent = step;
+  if (cue.textContent !== c) cue.textContent = c;
+  cue.className = cls;
+  setHtml($("sub"), "sub", sb);
+  go.style.visibility = btn ? "visible" : "hidden"; $("golbl").textContent = btn; go.classList.toggle("rec", rec);
+  $("skip").style.display = s.level === 1 && (p === "v_ready" || p === "fit") ? "inline-flex" : "none";
+  $("recdot").style.display = rec ? "inline-flex" : "none"; $("secs").textContent = rec && s.elapsed != null ? `listening ${s.elapsed.toFixed(1)} s` : "";
+  bar.style.visibility = s.progress != null ? "visible" : "hidden"; bar.firstElementChild.style.width = (100 * (s.progress || 0)) + "%";
+  const fl = $("flash");
+  if (checking && !rec && s.n_done > 0) { fl.className = "calm"; fl.textContent = "✓ Got it"; }
+  else if (p.startsWith("sent") && s.last && !rec) { fl.className = s.last.stars === 3 ? "hit" : ""; fl.textContent = s.last.stars === 3 ? "Three stars!" : ""; }
+  else if (p === "v_ready" && s.last_try && (s.sub === "middle" || s.sub === "move" || s.last_try.sub === "middle")) {
+    const t = s.last_try; fl.className = t.zone === "zone" ? "hit" : "miss"; fl.textContent = t.zone === "zone" ? (t.sub === "move" && !t.good ? "In the zone" : "✓ In the zone") : "";
+  } else { fl.textContent = ""; }
+  // step 1's map stays put (a canvas, drawn every frame); the panels below change only when their content does
+  const mapOn = s.zone && (step1 || p === "l1_done");
+  $("mapcard").style.display = mapOn ? "block" : "none";
+  if (mapOn) setHtml($("side"), "side", sidePanel(s));
+  let panel = "";
+  if (checking) panel = checkPanel(s);
+  else if (p.startsWith("sent")) panel = sentencePanel(s);
+  else if (p.startsWith("t3")) panel = testPanel(s);
+  setHtml($("panel"), "panel", panel);
+  overlay(s);
+}
+
+function sounds(s) {
+  const p = s.phase, q = prev.phase;
+  if (q && p !== q) {
+    if (/_rec$/.test(p)) tone(SND.start);
+    else if (/_rec$/.test(q)) tone(q === "v_rec" && s.flash ? (s.flash === "hit" ? SND.hit : SND.miss) : SND.stop);
+    if (/_done$/.test(p)) setTimeout(() => tone(SND.done), 250);
+  }
+  if (q === "sent_rec" && p !== q && s.last && s.last.stars === 3) setTimeout(() => tone(SND.hit), 200);
+  prev.phase = p;
+}
+
+let busy = false;
+async function poll(now) {
+  if (busy && !now) return;
+  busy = true;
+  try { const s = await (await fetch("/state", {cache: "no-store"})).json(); S = s; addTrace(s); sounds(s); render(s); }
+  catch (e) { $("sub").textContent = "Lost contact with the game. Is it still running?"; prev.sub = null; }
+  busy = false;
+}
+setInterval(poll, 100);
+poll();
+</script>
+</body></html>

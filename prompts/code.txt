@@ -1,0 +1,544 @@
+Run the tests and tell me what fails.
+Run the whole test suite again, please.
+Can you run just the login tests?
+Run the linter and fix anything it complains about.
+Start the dev server so I can check the page.
+Stop the server and restart it with the new config.
+Build the project and show me any errors.
+Run the type checker on the whole repo.
+Run that script again with verbose logging turned on.
+Try running it one more time and paste the output.
+Install the dependencies and then run the build.
+Did all the tests pass this time?
+Run only the tests that failed last time.
+Rerun the benchmark and compare it with yesterday's numbers.
+Can you check if the app still compiles?
+Run the migration on the local database first.
+Open a shell in the container and check the logs.
+Run the formatter on every file you changed.
+Kick off the build in the background and keep going.
+Run the end to end tests in headless mode.
+Check whether the server is actually listening on that port.
+Run it with the debugger attached this time.
+Try the command again without the cache.
+Show me the full output, not just the last few lines.
+Time how long the whole build takes now.
+There's a bug where the page goes blank after login.
+Fix the error that shows up when the list is empty.
+The save button doesn't do anything when I click it.
+Something's wrong with the date formatting on the dashboard.
+Find out why the request times out after thirty seconds.
+The app crashes when the user has no profile picture.
+Fix the off by one error in the pagination.
+Why is the total showing as not a number?
+The modal won't close when I press escape.
+Figure out why the tests pass locally but fail in CI.
+The search results are coming back in the wrong order.
+Fix the memory leak in the image loader.
+The form submits twice if you double click the button.
+Track down where this null value is coming from.
+The dark mode colors are wrong on the settings page.
+Fix the race condition when two requests finish at once.
+The upload fails for files bigger than ten megabytes.
+Users are getting logged out every few minutes, find out why.
+The chart doesn't update when the data changes.
+That error message is confusing, make it clearer.
+The scroll position resets every time the list reloads.
+Fix the broken link in the footer.
+The timestamps are off by a few hours, probably a time zone issue.
+The dropdown is hidden behind the header, fix the z index.
+Find the bug that's duplicating items in the cart.
+Fix the warning about missing keys in the list.
+The tooltip flickers when I move the mouse over it.
+Why does the counter skip numbers sometimes?
+The image gets stretched on small screens, keep the aspect ratio.
+Fix the encoding problem with the accented names.
+The email validation rejects addresses with a plus sign.
+The page is stuck on the loading spinner forever.
+Something broke after the last commit, find what changed.
+The cancel button deletes the draft, it should just close it.
+Fix it so the error doesn't swallow the original message.
+Add a dark mode toggle to the settings page.
+Make the header sticky when you scroll down.
+Center the login form on the page.
+Add a loading spinner while the data is fetching.
+Make the buttons a little bigger on mobile.
+Change the main color to a darker blue.
+Add a search bar at the top of the list.
+Show a friendly message when there are no results.
+Make the sidebar collapsible.
+Add a confirmation dialog before deleting anything.
+Put the user's avatar in the top right corner.
+Add a copy button next to each code block.
+Make the table sortable by clicking the column headers.
+Add some spacing between the cards.
+Use a monospace font for the transcript.
+Make the text larger and easier to read.
+Add a progress bar for the upload.
+Show the word count under the text box.
+Add keyboard shortcuts for next and previous.
+Make the whole row clickable, not just the title.
+Add a toast notification when the save works.
+Fade the old messages out a little.
+Make the page work well on a phone.
+Add an empty state with a short explanation.
+Turn this list into a grid with three columns.
+Add a button to clear all the text.
+Highlight the current sentence while it's being read.
+Show the confidence next to each line in gray.
+Add a settings panel with a slider for the threshold.
+Make the microphone icon pulse while it's listening.
+Add a small status dot that turns green when connected.
+Show a warning banner when the battery is low.
+Add a tab for history and a tab for settings.
+Make the input box grow as you type.
+Round the corners on all the cards.
+Add hover effects to the menu items.
+Put the most recent items at the top.
+Add a back button to the detail page.
+Show the time next to each message.
+Make the font in the code editor a bit smaller.
+Add an endpoint that returns the current user.
+Create a route for uploading audio files.
+Add rate limiting to the login endpoint.
+Return a proper error code when the item doesn't exist.
+Add pagination to the list endpoint.
+Make the API return the results sorted by date.
+Add a health check endpoint for the load balancer.
+Validate the request body before saving anything.
+Add authentication to all the admin routes.
+Log every request with its duration.
+Add a webhook that fires when an order is paid.
+Cache the response for five minutes.
+Make that endpoint stream the results instead of waiting.
+Add retries with exponential backoff for the network calls.
+Set a timeout of ten seconds on the outgoing requests.
+Return the error as JSON with a clear message.
+Add a query parameter to filter by status.
+Move the API key into an environment variable.
+Add CORS headers so the front end can call it.
+Write a function that sends the welcome email.
+Add a background job that cleans up old sessions every night.
+Make the server handle the shutdown signal gracefully.
+Add a websocket so the page gets live updates.
+Split the big handler into smaller functions.
+Add input validation for the phone number field.
+Make the upload endpoint accept multiple files.
+Add a version number to the API path.
+Hash the passwords before storing them.
+Add a password reset flow with an email link.
+Send a notification when the job finishes.
+Add a column for the last login time.
+Write a migration that renames the email column.
+Add an index on the user id column.
+Delete all the test users from the database.
+Count how many orders we got last week.
+Write a query that finds duplicate accounts.
+Add a foreign key from comments to posts.
+Make the username field unique.
+Seed the database with some sample data.
+Export the table to a CSV file.
+Back up the database before you change anything.
+Load the JSON file and print the first ten entries.
+Group the results by month and sum the totals.
+Find all the rows where the price is missing.
+Add a created at timestamp to every table.
+Switch the connection to use a pool.
+Read the config from a YAML file instead.
+Parse the log file and count the errors by type.
+Save the results to a file so we don't lose them.
+Convert the dates to ISO format.
+Remove the rows that are exact duplicates.
+Join the users table with the orders table.
+Store the audio clips in a separate folder by date.
+Load the data lazily so the page opens faster.
+Add a soft delete instead of removing the rows.
+Write the output as one JSON object per line.
+Keep only the latest record for each user.
+Shuffle the data and split it into train and test.
+Refactor this into smaller functions.
+Rename this variable to something clearer.
+Move the helper functions into their own file.
+Remove all the dead code in this module.
+Get rid of the duplicate logic in these two functions.
+Clean up the imports at the top of the file.
+Pull the magic numbers out into named constants.
+Turn this class into a few plain functions.
+Make this function shorter and easier to read.
+Combine these three similar components into one.
+Replace the nested if statements with early returns.
+Use a dictionary instead of that long chain of ifs.
+Split this file, it's way too long.
+Move the styles out of the component.
+Delete the old version of the parser.
+Simplify the error handling here.
+Make the naming consistent across the whole folder.
+Extract the validation into a reusable function.
+Replace the callbacks with async and await.
+Use the same date helper everywhere.
+Remove the console logs before we commit.
+Make this loop a list comprehension.
+Get rid of the global variable.
+Reorder these functions so the main one is at the top.
+Change the tabs to spaces in this file.
+Undo that last change, it made things worse.
+Keep the behavior exactly the same, just clean it up.
+Inline that function, it's only used once.
+Rename the folder and update all the imports.
+Turn the hard coded list into a config file.
+Commit this with a short message.
+Make a new branch called dark mode.
+Show me what changed since the last commit.
+Push the branch and open a pull request.
+Stash my changes and switch to main.
+Pull the latest changes from main.
+Squash these commits into one.
+Revert the last commit.
+Which commit introduced this bug?
+Resolve the merge conflict and keep both changes.
+Write a good description for the pull request.
+Don't commit the env file.
+Add the sessions folder to the git ignore.
+Show me the diff for just this file.
+Who last changed this function?
+Cherry pick that fix onto the release branch.
+Rebase my branch on top of main.
+Tag this commit as version one point two.
+Delete the branches we already merged.
+Check the status and tell me what's staged.
+Commit the tests separately from the feature.
+Amend the commit message, it has a typo.
+Make sure nothing secret is in the history.
+Split this change into two smaller commits.
+Hold off on pushing until I look at it.
+What does this function actually do?
+Explain this file to me in a few sentences.
+Why did you change that line?
+Where is the login handled?
+How does the data get from the board to the page?
+Is there a simpler way to do this?
+What's the difference between these two approaches?
+Why is this test so slow?
+Which file should I look at first?
+What would break if I deleted this?
+Explain the error message in plain English.
+How many places call this function?
+Is this code thread safe?
+What does this regular expression match?
+Walk me through what happens when I click send.
+Are there any obvious security problems here?
+Which of these libraries is lighter?
+What's the best way to store this setting?
+Why is the bundle so large?
+Do we still need this dependency?
+What does the config file control?
+How would you test this?
+Summarize what you changed so far.
+What's left to do on this feature?
+Is there anything risky about this change?
+What's taking up most of the time?
+Can you find where the audio is decoded?
+How does the confidence score get computed?
+What happens if the network drops halfway through?
+Why are there two copies of this function?
+What's the slowest part of the pipeline?
+Which tests cover this file?
+Does this handle the empty case?
+What do you need from me to keep going?
+Is this the right file or is there another one?
+Explain what async means here.
+Does this work on Windows too?
+What changed in the new version of the library?
+How long would this take to build?
+What would you do differently here?
+Open the main config file.
+Show me the folder structure.
+Find every file that mentions the API key.
+Search the code for that error message.
+Create a new file for the settings page.
+Delete the temporary files in the build folder.
+Show me the last fifty lines of the log.
+List all the routes in the app.
+Find where this component is used.
+Open the test file for the parser.
+Show me the readme.
+Make a new folder for the scripts.
+Copy this file and call it the backup.
+Find all the to do comments.
+Show me the largest files in the repo.
+Where are the environment variables loaded?
+Open the file you changed last.
+Search for anything that uses the old function name.
+Move the images into the assets folder.
+Find the function that formats the transcript.
+List the scripts in the package file.
+Show me the dependencies and their versions.
+Which files haven't been touched in a year?
+Create an empty test file next to it.
+Find the place where the timeout is set.
+Add types to this function.
+Convert this file to TypeScript.
+Fix the type errors in the whole project.
+Make this parameter optional.
+Use a data class for this instead of a dictionary.
+Add type hints to the Python files.
+Make the return type explicit.
+Replace any with a real type here.
+Use an enum for these status values.
+Make this a generic function.
+Check for null before using the value.
+Turn this into an interface we can reuse.
+Make the field read only.
+Use a set instead of a list here, it's faster.
+Change this to a proper class.
+Make the function pure, no side effects.
+Return an empty list instead of none.
+Use a named tuple for the result.
+Narrow the type before calling the method.
+Mark this function as deprecated.
+Make the config strictly typed.
+Use a map to store the counts.
+Handle the case where the string is empty.
+Convert the string to lowercase before comparing.
+Round the number to two decimal places.
+Make the page load faster.
+Profile this function and find the slow part.
+Cache the result so we don't compute it twice.
+Load the model once at startup, not on every request.
+Run these requests in parallel.
+Reduce the size of the images.
+Only render the rows that are visible.
+Batch the database writes together.
+Debounce the search so it doesn't fire on every key.
+Move the heavy work off the main thread.
+Stream the audio instead of loading it all at once.
+Use the GPU for this if it's available.
+Cut the startup time in half if you can.
+Compress the response before sending it.
+Avoid fetching the same data twice.
+Make the animation smoother.
+Lower the memory use of the training script.
+Precompute these values once.
+Measure the latency before and after your change.
+Find out why the first request is so slow.
+Deploy this to staging.
+Add the new environment variable to the server.
+Set up a GitHub action that runs the tests.
+Write a Dockerfile for the app.
+Bump the version and update the changelog.
+Update all the dependencies to their latest versions.
+Pin the version of that library.
+Add a script to start everything with one command.
+Make the logs less noisy in production.
+Turn on debug mode locally only.
+Add the secret to the deploy settings, not the code.
+Roll back to the previous deploy.
+Check that the build works on a clean machine.
+Make the port configurable.
+Increase the memory limit for the worker.
+Add a cron job that runs every hour.
+Set up error tracking for the front end.
+Make the app read the key from the env file.
+Scale the worker down to one instance.
+Check the deploy logs for errors.
+Write a test for the empty list case.
+Add tests for the new endpoint.
+Write a test that reproduces the bug first.
+Mock the network call in this test.
+Add a snapshot test for the header.
+Make the tests run faster.
+Test what happens when the input is huge.
+Add a test for the time zone bug.
+Increase the test coverage for the parser.
+Delete the tests that don't test anything.
+Make this flaky test reliable.
+Write a test that checks the error message.
+Use fake data instead of the real API in tests.
+Test the login flow end to end.
+Add a test for two users editing at once.
+Check that the function handles negative numbers.
+Write a quick script to test this by hand.
+Test it with a really long sentence.
+Make sure the old behavior still works.
+Add a test that fails if the output format changes.
+Add a comment explaining why this is here.
+Write a docstring for this function.
+Update the readme with the new setup steps.
+Add usage examples to the readme.
+Write down how to run the project locally.
+Remove the comments that just repeat the code.
+Document the environment variables.
+Add a short note at the top of the file.
+Explain the tricky part in a comment.
+Write a changelog entry for this fix.
+Add a section about the hardware to the readme.
+Fix the typos in the docs.
+Make the error messages more helpful.
+Write instructions for a new contributor.
+Add a diagram of how the pieces fit together.
+Keep the comments short.
+Document what each command line flag does.
+Rewrite this paragraph so it's clearer.
+Add a troubleshooting section.
+List the known limitations at the bottom.
+Yes, go ahead.
+No, don't do that.
+Wait, stop, that's not what I meant.
+Try a different approach.
+That looks good, keep going.
+Undo that and try again.
+Actually, let's leave that for later.
+Only change this one file.
+Don't touch the tests.
+Show me the plan before you write any code.
+Make the smallest change that fixes it.
+Ask me before you delete anything.
+That's close, but make it simpler.
+Go back to the version from before.
+Keep the old function for now.
+Do the same thing for the other page.
+Apply that fix everywhere it happens.
+Good, now commit it.
+That didn't work, what else can we try?
+Let's take a step back.
+I like the second option better.
+Do it the way the rest of the code does it.
+Explain before you change anything else.
+Pause there, I want to test it myself.
+Can you do that faster?
+Use the library we already have.
+Don't add any new dependencies.
+Write it in Python, not JavaScript.
+Leave a note where you weren't sure.
+That's perfect, thanks.
+Great, what's next?
+Sorry, I meant the other button.
+Never mind, revert it.
+Look at the screenshot and match that layout.
+Read the error carefully and try again.
+Check your work before you tell me it's done.
+Make a list of what you're going to change.
+Keep the change small so I can review it.
+Hold on, let me check something.
+Okay, now run it again.
+Add a button that exports the transcript as a text file.
+Let me pick the voice from a dropdown.
+Add a page that shows all the past sessions.
+Make the app remember my settings.
+Add a way to correct a word by clicking it.
+Show the top three guesses when it's not sure.
+Add a say again button that redoes the last sentence.
+Let me rename a session after it's recorded.
+Add a little sound when a sentence finishes.
+Show the battery level of the band.
+Add an option to send the text straight to the clipboard.
+Let me type into any app with the decoded text.
+Add a mode that reads each sentence out loud.
+Make the transcript searchable.
+Add a way to mark a sentence as wrong.
+Save the corrections so we can train on them later.
+Show a live waveform while I'm talking.
+Add a calibration screen for new users.
+Let me record twenty sentences to set it up.
+Add a button that reconnects the band.
+Show how long each sentence took to decode.
+Add a privacy mode that doesn't save anything.
+Let me pick between the fast mode and the accurate mode.
+Add a pause button that stops listening.
+Translate each sentence into Japanese as it comes in.
+Add a share link for a session.
+Show a summary of the whole conversation at the end.
+Add a filter for sentences it wasn't sure about.
+Let me drag the window anywhere on the screen.
+Add a big text mode for reading across a room.
+Let me pin phrases I use a lot.
+Add a quick reply bar with common answers.
+Make it work offline for short phrases.
+Add a setting for how long the pause should be.
+Show a hint when the band isn't seated right.
+Let me export my data as a zip file.
+Add a login so my sessions sync across devices.
+Show an estimate of the words per minute.
+Add a typing test mode.
+Let me speak a command to switch apps.
+Add a chart of accuracy over time.
+Let me practice with a list of sentences.
+Add a button to report a problem.
+Make the history page load the newest sessions first.
+Add a timer that shows how long I've been talking.
+Let me choose the language of the output.
+Add a shortcut that starts listening.
+Show a gentle reminder to take a break.
+Add a short tutorial the first time the app opens.
+Let me undo the last sentence.
+Add a way to send the transcript by email.
+Here's the stack trace, what does it mean?
+It says the module isn't found.
+I'm getting a permission denied error.
+The port is already in use.
+It says the connection was refused.
+It ran out of memory again.
+It's complaining about a missing environment variable.
+There's a syntax error on line forty two.
+The build says it can't resolve the import.
+The request came back with a four oh four.
+It's returning a five hundred error now.
+The certificate is expired.
+The token is invalid or expired.
+It says the file is locked by another process.
+The tests time out after a minute.
+There's a version conflict between two packages.
+The GPU isn't being used at all.
+It says CUDA is out of memory.
+The Bluetooth device isn't showing up.
+The audio is choppy and cuts out.
+The log is full of the same warning, what is it?
+Something's printing undefined in the console.
+It works in Chrome but not in Safari.
+The page is blank and there's nothing in the console.
+It worked yesterday and I didn't change anything.
+Write a script that renames all the files in this folder.
+Make a small command line tool for this.
+Add a flag to skip the slow steps.
+Print a nicer summary at the end.
+Add colors to the terminal output.
+Make it ask for confirmation before overwriting.
+Show a progress bar for long jobs.
+Let the script take a list of files.
+Add a dry run mode.
+Save the results with today's date in the name.
+Write a quick plot of the error rate.
+Make the chart easier to read.
+Add a legend and label the axes.
+Plot accuracy against the number of sentences.
+Compare these two runs side by side.
+Train the model again with the new data.
+Fine tune it on the new recordings.
+Evaluate the model on the held out sentences.
+Freeze the decoder and train only the encoder.
+Lower the learning rate and try again.
+Train for more epochs and keep the best one.
+Average the predictions from all the models.
+Add the new sentences to the training set.
+Keep the test set sealed, don't train on it.
+Show me the word error rate for each model.
+Which sentences does it get wrong most often?
+Check whether more data still helps.
+Add data augmentation with a little noise.
+Log the loss to a file every hundred steps.
+Save a checkpoint every epoch.
+Run the training on the cluster overnight.
+Launch the job on the biggest GPU we have.
+Check if the job is still running.
+Copy the results back from the cluster.
+Clean up the old checkpoints to save space.
+Make the inference run in under a second.
+Try the bigger model and see if it helps.
+Use beam search with eight beams.
+Let the language model pick between the top guesses.
+Add the keyword hints to the prompt.
+Use the file names in the repo as hints.
+Score it on the sentences I made up myself.
+Write a report of what worked and what didn't.
+Make a table of all the experiments so far.
+Run the whole pipeline on today's recordings.
