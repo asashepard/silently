@@ -8,7 +8,7 @@
 
 ### Type by talking with your mouth closed.
 
-A throat-worn wearable and speech recognizer that turns imperceptible, closed-mouth speech into text on **Mac and Windows**.
+A throat-worn wearable and speech recognizer that turns near-silent, closed-mouth speech into text on **Mac and Windows**. Build the band and self-host 100% on your own accounts with nothing on our servers, or order an early hand-assembled band.
 
 <p>
   <a href="https://silently.sh" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/early%20band-%2449%20at%20silently.sh-2563eb?style=flat-square" alt="Early Band $49"></a>
@@ -19,7 +19,7 @@ A throat-worn wearable and speech recognizer that turns imperceptible, closed-mo
 </p>
 
 <p>
-  <a href="https://silently.sh/#demo" target="_blank" rel="noopener noreferrer"><strong>Watch the 0:28 Demo</strong></a>
+  <a href="https://silently.sh/#demo" target="_blank" rel="noopener noreferrer"><strong>Watch the 0:27 Demo</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://silently.sh" target="_blank" rel="noopener noreferrer"><strong>Get the $49 Band</strong></a>
   &nbsp;&middot;&nbsp;
@@ -39,7 +39,7 @@ A throat-worn wearable and speech recognizer that turns imperceptible, closed-mo
 </a>
 
 <br>
-<sub>Click above to watch the real 0:28 live typing-test demo on <a href="https://silently.sh/#demo" target="_blank" rel="noopener noreferrer">silently.sh</a> &middot; Winner, Eleven Society NESCAC Cup 2026 &middot; NVIDIA Inception Member</sub>
+<sub>Click above to watch the real 0:27 live typing-test demo on <a href="https://silently.sh/#demo" target="_blank" rel="noopener noreferrer">silently.sh</a> (builder's trained prototype on an unseen passage)</sub>
 
 </div>
 
@@ -49,21 +49,21 @@ A throat-worn wearable and speech recognizer that turns imperceptible, closed-mo
 
 <table>
 <tr>
-<td width="34%" valign="top">
-  <img src="assets/band.jpg" alt="Concept render of the Silently neckband worn high on the neck" width="100%">
+<td width="38%" valign="top">
+  <img src="assets/prototype.jpg" alt="Early Silently prototype on the workbench: Seeed XIAO nRF52840 Sense with sealed throat mic, 100 mAh LiPo battery, and black elastic neckband" width="100%">
   <br>
-  <sub>Concept render. Early bands arrive assembled by hand.</sub>
+  <sub>Actual early prototype on the workbench (XIAO nRF52840 Sense, sealed mic tip, 100 mAh LiPo, elastic neckband).</sub>
 </td>
-<td width="66%" valign="top">
+<td width="62%" valign="top">
 
-You wear a small sealed microphone on your throat (a **Seeed XIAO nRF52840 Sense** + 100 mAh LiPo on a soft elastic neckband) that picks up the faint internal sound of closed-mouth speech. Works best in a quiet space (the current single-mic design still hears loud room noise).
+You wear a small sealed acoustic microphone on your throat (a **Seeed XIAO nRF52840 Sense** + 100 mAh LiPo on a soft elastic neckband, not EMG) that picks up the faint internal sound of closed-mouth speech. Works best in a quiet space (the current single-mic design still hears loud room noise).
 
 1. **Stream over BLE or USB:** 16 kHz audio (IMA-ADPCM over 2 Mbps Bluetooth LE) + 833 Hz accelerometer.
 2. **Hands-free or push-to-talk:** Local VAD detects when a closed-mouth sentence starts and ends, ignoring voiced speech and bumps.
-3. **Speaker-adapted recognition:** A fast multi-model Whisper + Parakeet + LLM ensemble on Modal turns your speech into text in about 1 to 2 seconds.
+3. **Speaker-adapted recognition:** A fast multi-model Whisper + Parakeet + LLM ensemble on Modal turns your speech into text in about 1 second after you pause (0.8 s in the demo, typically 1 to 2 s in daily use).
 4. **Type anywhere:** Words appear in the local Live UI, Typing Test, Listen earbud mode, or directly into any desktop app (Slack, Cursor, Notion, Monkeytype).
 
-> *"No way. That's actually unreal."* (first tester after setup on the prototype)
+**Zero lock-in:** You can build the band yourself and run everything 100% locally (wireless mic mode) or self-hosted on your own Modal and Anthropic accounts with nothing touching our servers or Silently Cloud.
 
 </td>
 </tr>
@@ -98,7 +98,9 @@ Best for band owners and anyone using Silently Cloud. No terminal, virtual envir
 
 ---
 
-### Option B: Install from source (CLI & Self-Hosted)
+### Option B: Run 100% Yourself from Source (Zero Cloud Dependency)
+
+Everything you need to run Silently completely on your own (local normal mic mode, or self-hosted closed-mouth speech on your own Modal and Anthropic accounts with nothing on our servers).
 
 #### 1. Install (Python 3.10+, Windows or macOS)
 
@@ -143,7 +145,7 @@ You do **not** have to use Silently only for closed-mouth speech or train a spee
 1. **Install a free virtual audio cable once:**
    - **macOS:** `brew install blackhole-2ch` (from <a href="https://existential.audio/blackhole/" target="_blank" rel="noopener noreferrer">BlackHole</a>)
    - **Windows:** Download and install <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener noreferrer">VB-Cable</a> (run `VBCABLE_Setup_x64.exe` as Administrator)
-2. **Start the bridge** (or click **Start Mic Bridge** in `silently` Setup Hub):
+2. **Start the bridge** (or click **Use band as microphone** in the app / `silently` Setup Hub):
    ```bash
    silently mic                 # Auto-detects BlackHole (macOS) or VB-Cable (Windows)
    silently mic --monitor       # Optional: listen through your own speakers/headphones to test
@@ -170,11 +172,11 @@ silently run                  # 3. Start typing with your mouth closed
 - **Quick first taste vs. best accuracy:** `silently train alex` defaults to `--recipe fast` (3 models, fast to train). Pass `--recipe default` for the full 8-model ensemble once you've recorded all 1,000 sentences.
 - **Two ways to run:**
 
-| | **Silently Cloud** *(Band Buyers)* | **Self-Hosted** *(DIY / BYO Modal)* |
+| | **Silently Cloud** *(Optional Hosted)* | **Self-Hosted** *(100% DIY / BYO Modal)* |
 |---|---|---|
-| **Setup** | Paste the Cloud token emailed with your band | Log into your own <a href="https://modal.com" target="_blank" rel="noopener noreferrer">Modal</a> + Anthropic accounts |
-| **Cost** | Starter compute credit included; check balance or add $5 to $200 top-ups at <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">silently.sh/dashboard</a> | Modal includes **$30/mo free GPU credits** |
-| **Enrollment audio** | Optional opt-in: share scripted audio to earn **+$5 credit (500 sentences) or +$10 total (1,000 sentences)**, or leave unchecked to train privately and delete audio after training | Stays 100% inside your own Modal account |
+| **Setup** | Enter the 6-character access code shown after checkout (or claim one at <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">silently.sh/dashboard</a>) | Log into your own <a href="https://modal.com" target="_blank" rel="noopener noreferrer">Modal</a> + Anthropic accounts (zero Silently servers involved) |
+| **Cost** | $5 starter credit included with band ($3 fast 3-model training, $7 full 8-model training; live dictation at Modal GPU + Claude cost + 25%, roughly $2 to $3/hr active); optional $5 to $200 top-ups | Modal includes **$30/mo free GPU credits** |
+| **Enrollment audio** | Optional opt-in: share scripted audio to earn **+$5 credit (500 verified sentences) or +$10 total (1,000 verified sentences)** after training completes, or leave unchecked to train privately and delete audio after training | Stays 100% inside your own Modal account |
 | **Live speech** | Processed in memory, never stored on our servers | Processed on your own Modal GPU |
 
 *(In Self-Hosted mode, `silently train` automatically opens Modal login and creates your `silently-anthropic` secret from `.env` if needed.)*
@@ -248,6 +250,6 @@ silently/
 
 ## License & commercial use
 
-Free to build, modify, and use for personal, educational, and non-commercial research purposes under **[PolyForm Noncommercial 1.0.0](LICENSE)**.
+The source code and firmware are source-available under **[PolyForm Noncommercial 1.0.0](LICENSE)** for personal, educational, and non-commercial research use. Buying an official Silently band or using Silently Cloud includes permission to use Silently for personal and workplace dictation.
 
-**Patent pending (Sediment Labs, Inc.).** Manufacturing, selling, or deploying Silently commercially requires a commercial license. Email Asa directly at **[asa.shepard@gmail.com](mailto:asa.shepard@gmail.com)**.
+**Patent pending (Sediment Labs, Inc.).** Manufacturing, selling, or deploying Silently as a commercial product or hosted service requires a commercial license. Email Asa directly at **[asa.shepard@gmail.com](mailto:asa.shepard@gmail.com)**.
