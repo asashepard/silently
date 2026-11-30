@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Silent typing test</title>
+<title>Silently · Typing Test</title>
 <style>
   :root { --bg: #fbfaf7; --fg: #1d1d1b; --dim: #b9b6ad; --mute: #8a877f; --line: #e6e3dc; --accent: #2f6f5e;
           --warn: #c0453a; --card: #f3f1ec; }
@@ -30,6 +30,8 @@
   .dot.listening { background: var(--accent); animation: pulse 1s infinite; }
   .dot.reading { background: var(--warn); animation: pulse .6s infinite; }
   .dot.ready { background: var(--accent); }
+  .dot.err { background: var(--warn); }
+  #state.err { color: var(--warn); font-weight: 500; }
   @keyframes pulse { 50% { opacity: .3; } }
   .level { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 14px; }
   .level i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .1s; }
@@ -95,10 +97,14 @@
   .card .note { color: var(--mute); font-size: 13px; margin: 10px 0 18px; }
   .card .btn { font-size: 15px; padding: 8px 20px; color: var(--accent); }
   /* the demo's tabs (as on its main page) */
-  #tabs { display: flex; justify-content: center; gap: 4px; padding: 12px 16px 0; }
+  #tabs { display: flex; justify-content: center; align-items: center; gap: 4px; padding: 12px 16px 0; }
   #tabs a { color: var(--mute); text-decoration: none; font-size: 13px; padding: 5px 13px; border-radius: 999px;
             border: 1px solid transparent; }
+  #tabs a:hover { color: var(--fg); }
   #tabs a.on { color: var(--fg); border-color: var(--line); }
+  #tabs a.tab-setup { color: var(--mute); border-color: var(--line); transition: color 140ms ease, border-color 140ms ease; }
+  #tabs a.tab-setup:hover { color: var(--fg); border-color: var(--mute); }
+  #tabs .tab-sep { width: 1px; height: 14px; background: var(--line); margin: 0 4px; flex: none; }
 </style>
 </head>
 <body>
@@ -145,6 +151,24 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
                 set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const _qs = new URLSearchParams(location.search);
+if (_qs.get("desktop") === "1") {
+  try { sessionStorage.setItem("silently_desktop", "1"); } catch {}
+}
+const _rawSetupPort = _qs.get("setup_port");
+if (_rawSetupPort && /^\d+$/.test(_rawSetupPort)) {
+  try { sessionStorage.setItem("silently_setup_port", _rawSetupPort); } catch {}
+}
+const DESKTOP = _qs.get("desktop") === "1" || (() => { try { return sessionStorage.getItem("silently_desktop") === "1"; } catch { return false; } })();
+const VIEW = _qs.get("view"), STAGE = VIEW === "stage";
+function setupHubUrl() {
+  let port = _qs.get("setup_port");
+  if (!port || !/^\d+$/.test(port)) {
+    try { port = sessionStorage.getItem("silently_setup_port") || ""; } catch { port = ""; }
+  }
+  if (!port || !/^\d+$/.test(port)) port = "8780";
+  return `http://127.0.0.1:${port}/${DESKTOP ? "?desktop=1" : ""}`;
+}
 let mode = store.get("typing.mode", "time"), topic = store.get("typing.topic", "mixed");
 let talk = store.get("typing.talk", "ptt");  // ptt: hold Space / the screen for each sentence; free: hands-free, pauses end sentences
 
@@ -397,15 +421,33 @@ function missed() {
 
 function handle(ev) {
   switch (ev.type) {
-    case "hello":  // the demo's hands-free follows this page's switch (push to talk: off, so only holds send)
+    case "hello":  // the demo's hands-free follows this page's switch in CLI mode; in Desktop mode sync gently with tray
       if (!ev.running) ws.send(JSON.stringify({type: "start", handsfree: talk === "free", partner: false}));
       else {
-        if (!!ev.handsfree !== (talk === "free")) ws.send(JSON.stringify({type: "handsfree", on: talk === "free"}));
+        if (DESKTOP) {
+          talk = ev.handsfree ? "free" : "ptt";
+          for (const b of document.querySelectorAll("#talk button")) b.classList.toggle("on", b.dataset.v === talk);
+          document.body.classList.toggle("ptt", talk === "ptt");
+        } else if (!!ev.handsfree !== (talk === "free")) {
+          ws.send(JSON.stringify({type: "handsfree", on: talk === "free"}));
+        }
         state("ready", talk === "ptt" ? "hold Space (or the screen) to talk" : "listening for you");
       }
       break;
-    case "handsfree": if (ev.on !== (talk === "free")) ws.send(JSON.stringify({type: "handsfree", on: talk === "free"})); break;
-    case "started": state("ready", "listening for you"); break;
+    case "handsfree":
+      if (DESKTOP) {
+        talk = ev.on ? "free" : "ptt";
+        for (const b of document.querySelectorAll("#talk button")) b.classList.toggle("on", b.dataset.v === talk);
+        document.body.classList.toggle("ptt", talk === "ptt");
+        state("ready", talk === "ptt" ? "hold Space (or the screen) to talk" : "listening for you");
+      } else if (ev.on !== (talk === "free")) {
+        ws.send(JSON.stringify({type: "handsfree", on: talk === "free"}));
+      }
+      break;
+    case "quitting":
+      if (DESKTOP) { location.replace(setupHubUrl()); break; }
+      state("", "stopped"); break;
+    case "started": state("ready", talk === "ptt" ? "hold Space (or the screen) to talk" : "listening for you"); break;
     case "ended": state("", "stopped – restart to listen again"); break;
     case "level": $("lvl").style.width = Math.max(0, Math.min(100, ev.above * 5)) + "%"; break;
     case "listening":
@@ -440,11 +482,11 @@ function handle(ev) {
       else { T.open = false; draw(); state("ready", "listening for you"); }
       break;
     case "no_words": case "nothing_heard": state("ready", "listening for you"); missed(); break;
-    case "error": console.warn(ev.text); break;
+    case "error": state("err", ev.text || "Error"); hint(ev.text || "Error"); break;
   }
 }
 
-function state(kind, text) { $("dot").className = "dot " + kind; $("what").textContent = text; }
+function state(kind, text) { $("dot").className = "dot " + kind; $("state").classList.toggle("err", kind === "err"); $("what").textContent = text; }
 
 for (const b of document.querySelectorAll("#mode button")) b.onclick = () => { mode = b.dataset.v; store.set("typing.mode", mode); reset(); };
 for (const b of document.querySelectorAll("#topic button")) b.onclick = () => { topic = b.dataset.v; store.set("typing.topic", topic); reset(); };
@@ -521,10 +563,28 @@ function connect() {
   ws.onmessage = (m) => handle(JSON.parse(m.data));
   ws.onclose = () => { state("", "reconnecting…"); setTimeout(connect, 1000); };
 }
-{  // the tabs keep the view the demo was opened with (?view=stage on the phone)
-  const VIEW = new URLSearchParams(location.search).get("view"), v = VIEW ? `view=${encodeURIComponent(VIEW)}` : "";
-  const href = {live: "/" + (v ? "?" + v : ""), typing: "/typing" + (v ? "?" + v : ""), listen: "/?" + (v ? v + "&" : "") + "tab=listen"};
-  for (const a of document.querySelectorAll("#tabs a")) a.href = href[a.dataset.tab];
+{  // the tabs keep the view the demo was opened with (?view=stage on the phone) and desktop=1 in Desktop App
+  const base = [];
+  if (VIEW) base.push(`view=${encodeURIComponent(VIEW)}`);
+  if (DESKTOP) base.push("desktop=1");
+  const sp = _qs.get("setup_port") || (() => { try { return sessionStorage.getItem("silently_setup_port") || ""; } catch { return ""; } })();
+  if (sp && /^\d+$/.test(sp)) base.push(`setup_port=${encodeURIComponent(sp)}`);
+  const q = (extra) => {
+    const all = extra ? [...base, extra] : base;
+    return all.length ? "?" + all.join("&") : "";
+  };
+  const href = {live: "/" + q(), typing: "/typing" + q(), listen: "/" + q("tab=listen")};
+  for (const a of document.querySelectorAll("#tabs a[data-tab]")) a.href = href[a.dataset.tab];
+  if (DESKTOP && !STAGE) {
+    const back = document.createElement("a");
+    back.href = setupHubUrl();
+    back.className = "tab-setup";
+    back.textContent = "← Setup";
+    const sep = document.createElement("span");
+    sep.className = "tab-sep";
+    sep.setAttribute("aria-hidden", "true");
+    $("tabs").prepend(back, sep);
+  }
 }
 reset();
 connect();

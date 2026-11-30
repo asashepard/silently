@@ -113,6 +113,9 @@ def main(name: str):
         ]
     if not rows:
         raise RuntimeError(f"No enrollment takes found for speaker '{name}' in {manifest}.")
+    n_open = sum(1 for r in rows if r["label"] == f"{name}-open")
+    if n_open == 0:
+        raise ValueError("Record silent sentences in Voice Setup before training your model.")
     out = {k: [] for k in ("audio", "imu", "imu_rate", "text", "label", "split", "file")}
     for r in rows:
         a, sr = read(os.path.join(TAKES_DIR, r["file"]))

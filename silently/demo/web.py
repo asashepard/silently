@@ -3,11 +3,11 @@
 
 import argparse
 import asyncio
-import importlib
 import json
 import os
 import re
 import sys
+import time
 import webbrowser
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlsplit
@@ -233,12 +233,31 @@ async def serve(args):
 
     async def process_request(connection, request):
         path = request.path.split("?")[0]
+        host = (request.headers.get("Host") or "").strip().lower()
+        if host not in allowed_hosts:
+            return Response(403, "Forbidden", Headers([("Content-Type", "text/plain")]), b"Forbidden host\n")
+        origin = (request.headers.get("Origin") or "").strip().lower()
+        if origin and origin not in valid_http_origins:
+            return Response(403, "Forbidden", Headers([("Content-Type", "text/plain")]), b"Forbidden origin\n")
+        sec_site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sec_site:
+            sec_mode = (request.headers.get("Sec-Fetch-Mode") or "").strip().lower()
+            is_html_nav = path in ("/", "/index.html", "/typing", "/listen") and sec_mode == "navigate"
+            allowed_sites = ("none", "same-origin", "same-site") if is_html_nav else ("none", "same-origin")
+            if sec_site not in allowed_sites:
+                return Response(403, "Forbidden", Headers([("Content-Type", "text/plain")]), b"Cross-site request blocked\n")
+        if path == "/__shutdown":
+            if request.headers.get("X-Silently-Shutdown") != "1":
+                return Response(403, "Forbidden", Headers([("Content-Type", "text/plain")]), b"Forbidden\n")
+            emit({"type": "quitting"})
+            done.set()
+            return Response(200, "OK", Headers([("Content-Type", "application/json"), ("Content-Length", "11")]), b'{"ok":true}')
         if path == "/ui":
             return None
         if path == "/typing/passage":
             topic = parse_qs(urlsplit(request.path).query).get("topic", ["mixed"])[0]
             try:
-                body, code = json.dumps({"sentences": await asyncio.to_thread(importlib.reload(typing_text).passage, topic)}), 200
+                body, code = json.dumps({"sentences": await asyncio.to_thread(typing_text.passage, topic)}), 200
             except (Exception, SystemExit) as e:
                 body, code = json.dumps({"error": f"{type(e).__name__}: {e}"}), 502
             body = body.encode()
@@ -263,13 +282,20 @@ async def serve(args):
 
     url = f"http://127.0.0.1:{args.web_port}" + ("/?view=verbose" if args.verbose else "")
     phone = tailnet_url(args.web_port)
+    allowed_hosts = {f"127.0.0.1:{args.web_port}", f"localhost:{args.web_port}"}
+    valid_http_origins = {f"http://127.0.0.1:{args.web_port}", f"http://localhost:{args.web_port}"}
     allowed_origins = [
         f"http://127.0.0.1:{args.web_port}",
         f"http://localhost:{args.web_port}",
         None,  # CLI clients (e.g. `silently typer`) send no Origin header
     ]
     if phone:
+        phone_origin = phone.rstrip("/").lower()
         allowed_origins.append(phone.rstrip("/"))
+        valid_http_origins.add(phone_origin)
+        phone_host = urlsplit(phone_origin).netloc
+        if phone_host:
+            allowed_hosts.add(phone_host)
     try:
         server = await ws_serve(
             handler,
@@ -291,6 +317,7 @@ async def serve(args):
 
         async def cost():
             n = 0
+            band_stalled = False
             while True:
                 emit(METER.status())
                 if n % 5 == 0:
@@ -298,6 +325,15 @@ async def serve(args):
                     if mv:
                         emit({"type": "band", "batt_mv": int(mv.group(1)),
                               "battery": battery_percent(int(mv.group(1)))})
+                if not args.fake and getattr(board, "wireless", False):
+                    stale_s = time.monotonic() - board.last_audio
+                    if stale_s > 5.0 and not band_stalled:
+                        band_stalled = True
+                        msg = "Band signal lost. Check that your Silently band is turned on and nearby."
+                        emit({"type": "error", "text": msg, "message": msg})
+                    elif stale_s <= 2.0 and band_stalled:
+                        band_stalled = False
+                        emit({"type": "status", "band_ok": True, "clear_error": True, "text": "Band reconnected"})
                 n += 1
                 await asyncio.sleep(1)
 
@@ -365,7 +401,7 @@ def main():
     ap = argparse.ArgumentParser(description="Silently local web UI server.")
     ap.add_argument("--web-port", type=int, default=8790)
     ap.add_argument("--url", default="", help="recognizer URL (or SILENTLY_URL / saved config)")
-    ap.add_argument("--token", default="", help="Silently Cloud Bearer token (or SILENTLY_TOKEN / saved config)")
+    ap.add_argument("--token", default=os.environ.get("SILENTLY_TOKEN", ""), help="Silently Cloud Bearer token (or SILENTLY_TOKEN / saved config)")
     ap.add_argument("--port", help="board serial port (auto-detected)")
     ap.add_argument("--fake", action="store_true", help="simulated board")
     ap.add_argument("--ble-name", default="", help="Bluetooth device name override (default: silently)")

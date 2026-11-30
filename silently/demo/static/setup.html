@@ -12,26 +12,49 @@
     --ink: #0a0a0a;
     --ink-soft: #5a5a57;
     --accent: #2563eb;
+    --accent-text: #2563eb;
     --night: #0c0c0e;
     --night-line: #232328;
     --night-soft: #9c9ca3;
     --good: #0f766e;
     --err: #dc2626;
+    --warn: #d97706;
     --sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
     --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b0c0e;
+      --surface: #141518;
+      --hairline: #272930;
+      --ink: #f4f4f2;
+      --ink-soft: #a1a1aa;
+      --accent: #3b82f6;
+      --accent-text: #60a5fa;
+      --night: #09090b;
+      --night-line: #272930;
+      --night-soft: #a1a1aa;
+      --good: #2dd4bf;
+      --err: #f87171;
+      --warn: #fbbf24;
+    }
   }
 
   [data-theme="dark"] {
     --bg: #0b0c0e;
     --surface: #141518;
-    --hairline: #25272d;
+    --hairline: #272930;
     --ink: #f4f4f2;
-    --ink-soft: #9b9ba2;
-    --night: #141518;
+    --ink-soft: #a1a1aa;
+    --accent: #3b82f6;
+    --accent-text: #60a5fa;
+    --night: #09090b;
     --night-line: #272930;
-    --night-soft: #9b9ba2;
+    --night-soft: #a1a1aa;
     --good: #2dd4bf;
     --err: #f87171;
+    --warn: #fbbf24;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -129,6 +152,137 @@
     padding: 2.5rem 0 4.5rem;
   }
 
+  /* Subtle, high-taste update banner */
+  .update-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+    padding: 0.95rem 1.15rem;
+    border-radius: 0.875rem;
+    border: 1px solid var(--hairline);
+    background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+  .update-banner.is-ready {
+    background: color-mix(in srgb, var(--good) 7%, var(--surface));
+    border-color: color-mix(in srgb, var(--good) 35%, var(--hairline));
+  }
+  .update-banner.is-error {
+    background: color-mix(in srgb, var(--err) 6%, var(--surface));
+    border-color: color-mix(in srgb, var(--err) 35%, var(--hairline));
+  }
+  .update-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+  }
+  .update-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    min-width: 0;
+    flex: 1 1 260px;
+  }
+  .update-dot {
+    width: 8px;
+    height: 8px;
+    margin-top: 0.42rem;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+  .update-banner.is-ready .update-dot { background: var(--good); }
+  .update-banner.is-error .update-dot { background: var(--err); }
+  .update-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem 0.75rem;
+  }
+  .update-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: -0.015em;
+  }
+  .update-rel-link {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--accent-text);
+    text-decoration: none;
+  }
+  .update-rel-link:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+  .update-sub {
+    margin-top: 0.15rem;
+    font-size: 0.8125rem;
+    color: var(--ink-soft);
+    line-height: 1.45;
+  }
+  .update-banner.is-ready .update-sub { color: var(--good); font-weight: 500; }
+  .update-banner.is-error .update-sub { color: var(--err); }
+  .update-acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+  .update-acts .cta,
+  .update-acts .btn-ghost {
+    height: 2.15rem;
+    padding: 0 0.95rem;
+    font-size: 0.8125rem;
+  }
+  .update-progress {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--hairline);
+    overflow: hidden;
+  }
+  .update-progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width 220ms ease;
+  }
+  .update-progress-fill.indeterminate {
+    width: 45%;
+    animation: update-slide 1.2s ease-in-out infinite;
+  }
+  @keyframes update-slide {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(240%); }
+  }
+
+  .app-footer {
+    margin-top: 2.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--hairline);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.65rem;
+    font: 400 0.8125rem / 1.5 var(--mono);
+    color: var(--ink-soft);
+  }
+  .footer-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: 500 0.8125rem / 1.5 var(--sans);
+    color: var(--accent-text);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .footer-link:hover { opacity: 0.82; }
+  .footer-link:disabled { opacity: 0.5; cursor: default; text-decoration: none; }
+  .app-footer .msg { font-family: var(--sans); font-size: 0.8125rem; }
+
   .hero-head h1 {
     font-size: clamp(1.85rem, 4vw, 2.5rem);
     font-weight: 600;
@@ -180,6 +334,7 @@
     color: var(--night-soft);
   }
   .badge.ok { border-color: var(--accent); color: #ffffff; }
+  .badge.warn { border-color: rgba(251, 191, 36, 0.45); color: #fcd34d; background: rgba(251, 191, 36, 0.08); }
   .badge.err { border-color: var(--err); color: #fca5a5; }
 
   .drop-meta {
@@ -251,6 +406,22 @@
   }
   .drop-cta:hover { background: var(--accent); color: #ffffff; }
   .drop-cta:disabled { opacity: 0.45; cursor: default; }
+  .drop-cta-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 3rem;
+    padding: 0 1.15rem;
+    border: 1px solid var(--night-line);
+    border-radius: 999px;
+    background: transparent;
+    color: #d4d4d8;
+    font: 500 0.875rem / 1 var(--sans);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 140ms ease, color 140ms ease;
+  }
+  .drop-cta-ghost:hover { border-color: #ffffff; color: #ffffff; }
 
   .drop-hint {
     margin-top: 0.75rem;
@@ -275,6 +446,14 @@
     border: 1px solid var(--hairline);
     border-radius: 0.875rem;
     padding: 1.375rem 1.5rem;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+  .card.step-active {
+    border-color: var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .card.step-active .step-num {
+    color: var(--accent-text);
   }
   .step-head {
     display: flex;
@@ -309,6 +488,15 @@
     background: var(--hairline);
     overflow: hidden;
   }
+  .progress-tick {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: color-mix(in srgb, var(--ink-soft) 35%, transparent);
+    pointer-events: none;
+    z-index: 2;
+  }
   .progress-fill {
     height: 100%;
     background: var(--accent);
@@ -317,13 +505,25 @@
     transition: width 240ms ease;
   }
   .milestones {
-    display: flex;
-    justify-content: space-between;
+    position: relative;
+    height: 1.35rem;
     margin-top: 0.45rem;
     font: 500 0.75rem / 1.2 var(--mono);
     color: var(--ink-soft);
   }
-  .milestones span.hit { color: var(--accent); }
+  .milestones span {
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+  }
+  #ms-0 { left: 0%; }
+  #ms-250 { left: 25%; transform: translateX(-50%); }
+  #ms-500 { left: 50%; transform: translateX(-50%); }
+  #ms-1000 { right: 0%; text-align: right; }
+  @media (max-width: 520px) {
+    .milestones { font-size: 0.65rem; }
+  }
+  .milestones span.hit { color: var(--accent-text); }
 
   /* Controls & buttons */
   .actions {
@@ -367,6 +567,139 @@
     transition: border-color 140ms ease;
   }
   .btn-ghost:hover { border-color: var(--ink); }
+  .btn-ghost:disabled { opacity: 0.45; cursor: default; }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--good) 40%, var(--hairline));
+    background: color-mix(in srgb, var(--good) 10%, var(--bg));
+    color: var(--good);
+    font: 500 0.6875rem / 1 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--good);
+    flex-shrink: 0;
+  }
+  .status-pill.listening .status-dot {
+    animation: pulse-dot 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.85); }
+  }
+
+  .ctrl-panel {
+    margin-top: 1rem;
+    border: 1px solid var(--hairline);
+    border-radius: 0.75rem;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .ctrl-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding: 0.875rem 1rem;
+  }
+  .ctrl-row + .ctrl-row {
+    border-top: 1px solid var(--hairline);
+  }
+  .ctrl-text {
+    min-width: 180px;
+    flex: 1;
+  }
+  .ctrl-title {
+    font-size: 0.9375rem;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1.3;
+  }
+  .ctrl-sub {
+    margin-top: 0.2rem;
+    font-size: 0.8125rem;
+    color: var(--ink-soft);
+    line-height: 1.4;
+  }
+  .ctrl-warn {
+    margin-top: 0.45rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: 0.5rem;
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    background: rgba(217, 119, 6, 0.08);
+    color: #b45309;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+  [data-theme="dark"] .ctrl-warn {
+    border-color: rgba(251, 191, 36, 0.35);
+    background: rgba(251, 191, 36, 0.1);
+    color: #fcd34d;
+  }
+  .ctrl-row .seg {
+    margin-top: 0;
+    flex-shrink: 0;
+  }
+
+  .switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+  .switch input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  .switch-track {
+    width: 2.5rem;
+    height: 1.45rem;
+    border-radius: 999px;
+    background: var(--hairline);
+    border: 1px solid var(--hairline);
+    position: relative;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .switch-track::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: calc(1.45rem - 6px);
+    height: calc(1.45rem - 6px);
+    border-radius: 50%;
+    background: var(--bg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+    transition: transform 140ms ease, background-color 140ms ease;
+  }
+  [data-theme="dark"] .switch-track::after {
+    background: #e4e4e7;
+  }
+  .switch input:checked + .switch-track {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .switch input:checked + .switch-track::after {
+    transform: translateX(1.05rem);
+    background: #ffffff;
+  }
+  .switch input:focus-visible + .switch-track {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 
   .seg {
     display: inline-flex;
@@ -416,8 +749,36 @@
   .consent-opt strong { color: var(--ink); font-weight: 600; }
 
   .msg { font-size: 0.875rem; color: var(--ink-soft); }
-  .msg.ok { color: var(--accent); font-weight: 500; }
+  .msg.ok { color: var(--accent-text); font-weight: 500; }
   .msg.err { color: var(--err); }
+  .gate-note {
+    margin-top: 0.625rem;
+    font-size: 0.8125rem;
+    color: var(--ink-soft);
+  }
+  .gate-banner {
+    margin-top: 0.875rem;
+    padding: 0.75rem 0.95rem;
+    border-radius: 0.625rem;
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    background: rgba(217, 119, 6, 0.08);
+    color: var(--ink);
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+  [data-theme="dark"] .gate-banner {
+    border-color: rgba(251, 191, 36, 0.35);
+    background: rgba(251, 191, 36, 0.1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .gate-banner {
+      border-color: rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.1);
+    }
+  }
+  .gate-banner .actions {
+    margin-top: 0.625rem;
+  }
 
   .select {
     flex: 1;
@@ -452,7 +813,8 @@
     margin-top: 0.875rem;
     padding: 0.875rem 1rem;
     border-radius: 0.625rem;
-    background: var(--night);
+    background: #09090b;
+    border: 1px solid var(--hairline);
     color: #d4d4d8;
     font: 400 0.75rem / 1.5 var(--mono);
     max-height: 200px;
@@ -503,7 +865,7 @@
 <body>
 <header class="site-header">
   <div class="frame">
-    <a class="wordmark" href="/">
+    <a class="wordmark" id="wordmark-link" href="/">
       <svg viewBox="0 0 328 328" shape-rendering="crispEdges" aria-hidden="true">
         <path fill="currentColor" d="M0 0H68V63H43V164H68V265H43V328H0Z M285 0H328V328H260V265H285V164H260V63H285Z"/>
       </svg>
@@ -518,6 +880,29 @@
 
 <main>
   <div class="frame">
+    <section class="update-banner hidden" id="update-banner" aria-live="polite">
+      <div class="update-top">
+        <div class="update-main">
+          <span class="update-dot" aria-hidden="true"></span>
+          <div style="min-width:0">
+            <div class="update-title-row">
+              <span class="update-title" id="update-title"></span>
+              <a class="update-rel-link hidden" id="update-rel-link" href="#" target="_blank" rel="noopener noreferrer">Release notes</a>
+            </div>
+            <p class="update-sub" id="update-sub"></p>
+          </div>
+        </div>
+        <div class="update-acts">
+          <button type="button" class="cta" id="btn-update-install" onclick="installUpdate()">Update &amp; restart</button>
+          <a class="btn-ghost hidden" id="btn-update-manual" href="#" target="_blank" rel="noopener noreferrer">Download manually</a>
+          <button type="button" class="btn-ghost" id="btn-update-dismiss" onclick="dismissUpdate()">Later</button>
+        </div>
+      </div>
+      <div class="update-progress hidden" id="update-progress">
+        <div class="update-progress-fill" id="update-progress-fill"></div>
+      </div>
+    </section>
+
     <div class="hero-head">
       <h1>Set up your band.</h1>
       <p>Enter your 6-character access code for closed-mouth speech, or skip straight to normal wireless microphone mode below.</p>
@@ -533,10 +918,11 @@
       <form class="code-form" onsubmit="event.preventDefault(); signInCode();">
         <input class="code-input" type="text" id="code-input" placeholder="K7M4P9" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
         <button class="drop-cta" type="submit" id="btn-signin">Continue</button>
+        <button class="drop-cta-ghost hidden" type="button" id="btn-signin-cancel" onclick="cancelSwitchCode()">Cancel</button>
       </form>
       <p class="drop-hint" id="signin-hint">Enter your 6-character code (includes GPU training, live speech, voice check, and Listen mode). Need one? <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer" style="color:#ffffff;text-decoration:underline">Claim a free code with your email</a>.</p>
       <p class="drop-err hidden" id="signin-err"></p>
-      <div class="drop-links">
+      <div class="drop-links" id="signin-self-links">
         <button type="button" class="drop-link" onclick="chooseMode('self_hosted')">Or self-host on your own Modal + keys &rarr;</button>
       </div>
     </section>
@@ -555,13 +941,13 @@
         <a class="drop-link" href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">Open Dashboard &amp; top up &rarr;</a>
         <button type="button" class="drop-link" onclick="loadState()">Refresh</button>
         <button type="button" class="drop-link" onclick="switchCode()">Switch code</button>
-        <button type="button" class="drop-link" onclick="chooseMode('self_hosted')">Use self-hosted</button>
+        <button type="button" class="drop-link" id="btn-acct-selfhost" onclick="chooseMode('self_hosted')">Use self-hosted</button>
       </div>
     </section>
 
     <!-- Streamlined 01 / 02 / 03 workflow (shown once signed in or self-hosted) -->
     <div class="steps hidden" id="steps-flow">
-      <section class="card">
+      <section class="card" id="card-enroll">
         <div class="step-head">
           <span class="step-num">01 · Record your voice</span>
           <button type="button" class="header-link" onclick="refreshTakes()" style="font-size:0.8125rem">Refresh</button>
@@ -569,7 +955,11 @@
         <h2>Teach Silently how you sound</h2>
         <p class="desc" id="takes-info">Record scripted sentences with the band snug on your throat. Pause and resume any time.</p>
         <div class="progress-wrap">
-          <div class="progress-track"><div class="progress-fill" id="takes-fill"></div></div>
+          <div class="progress-track">
+            <span class="progress-tick" style="left:25%"></span>
+            <span class="progress-tick" style="left:50%"></span>
+            <div class="progress-fill" id="takes-fill"></div>
+          </div>
           <div class="milestones">
             <span id="ms-0">0</span>
             <span id="ms-250">250 starter</span>
@@ -578,12 +968,12 @@
           </div>
         </div>
         <div class="actions">
-          <button type="button" class="cta" onclick="launchEnroll()">Open voice setup</button>
+          <button type="button" class="cta" id="btn-enroll" onclick="launchEnroll()">Open voice setup</button>
           <span class="msg" id="enroll-msg"></span>
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" id="card-train">
         <span class="step-num">02 · Train your model</span>
         <h2>Build your personal speech model</h2>
         <p class="desc">Packs your local recordings and trains your personal ensemble on GPUs.</p>
@@ -603,17 +993,72 @@
           <button type="button" class="cta" id="btn-train" onclick="startTrain()">Train my model</button>
           <span class="msg" id="train-msg"></span>
         </div>
+        <p class="gate-note hidden" id="train-gate-note"></p>
         <pre class="log" id="train-log"></pre>
       </section>
 
-      <section class="card">
-        <span class="step-num">03 · Start using Silently</span>
+      <section class="card" id="card-live">
+        <div class="step-head">
+          <span class="step-num">03 · Start using Silently</span>
+          <span class="status-pill hidden" id="live-status-pill">
+            <span class="status-dot"></span>
+            <span id="live-status-text">Dictating in background</span>
+          </span>
+        </div>
         <h2>Type by talking with your mouth closed</h2>
-        <p class="desc">Opens Live, Typing Test, and Listen tabs. Run <code class="inline">silently typer --all</code> in another terminal to type into any app.</p>
+        <p class="desc" id="live-desc">Opens Live, Typing Test, and Listen tabs. Run <code class="inline">silently typer --all</code> in another terminal to type into any app.</p>
+        <div class="ctrl-panel hidden" id="desktop-controls">
+          <div class="ctrl-row">
+            <div class="ctrl-text">
+              <div class="ctrl-title">Type into active apps</div>
+              <div class="ctrl-sub">Types recognized speech straight into Slack, Cursor, Notion, Chrome, or any focused window.</div>
+              <div class="ctrl-warn hidden" id="accessibility-warn">macOS Accessibility permission needed to type into other apps: enable Silently in System Settings -&gt; Privacy &amp; Security -&gt; Accessibility.</div>
+              <div class="ctrl-warn hidden" id="mac-ax-note">Auto-type needs macOS Accessibility permission in System Settings -&gt; Privacy &amp; Security -&gt; Accessibility. After updating Silently, toggle its switch off and back on if typing pauses.</div>
+            </div>
+            <label class="switch" aria-label="Type into active apps">
+              <input type="checkbox" id="opt-typer" onchange="updateDesktopSetting('typer_enabled', this.checked)">
+              <span class="switch-track"></span>
+            </label>
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-text">
+              <div class="ctrl-title">Floating dictation pill</div>
+              <div class="ctrl-sub">Minimal waveform bar at the bottom of your screen while dictating.</div>
+            </div>
+            <label class="switch" aria-label="Floating dictation pill">
+              <input type="checkbox" id="opt-pill" onchange="updateDesktopSetting('pill_enabled', this.checked)">
+              <span class="switch-track"></span>
+            </label>
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-text">
+              <div class="ctrl-title">Push-to-talk key</div>
+              <div class="ctrl-sub">Hold this key from any app to dictate, release to type.</div>
+            </div>
+            <div class="seg" role="group" aria-label="Push-to-talk key" id="ptt-seg">
+              <button type="button" id="ptt-ralt" onclick="updateDesktopSetting('ptt_hotkey', 'ralt')">Right Alt</button>
+              <button type="button" id="ptt-ctrl_space" onclick="updateDesktopSetting('ptt_hotkey', 'ctrl_space')">Ctrl + Space</button>
+              <button type="button" id="ptt-off" onclick="updateDesktopSetting('ptt_hotkey', 'off')">Off</button>
+            </div>
+          </div>
+        </div>
         <div class="actions">
-          <button type="button" class="cta" onclick="launchLive()">Launch Silently</button>
+          <button type="button" class="cta" id="btn-live-cli" onclick="launchLive()">Launch Silently</button>
+          <button type="button" class="cta hidden" id="btn-start-dictate" onclick="startDictating()">Start Dictating</button>
+          <button type="button" class="btn-ghost hidden" id="btn-start-bg" onclick="startBackgroundDictating()">Start in Background</button>
+          <button type="button" class="cta hidden" id="btn-open-live" onclick="openLiveWorkspace()">Open Live Workspace</button>
+          <button type="button" class="btn-ghost hidden" id="btn-stop-live" onclick="stopLive()">Stop Dictating</button>
           <span class="msg" id="live-msg"></span>
         </div>
+        <p class="gate-note hidden" id="live-gate-note"></p>
+        <div class="gate-banner hidden" id="live-untrained-warn">
+          <div>Your personal speech model is not trained yet. Launching now may output inaccurate words until you finish Step 02.</div>
+          <div class="actions">
+            <button type="button" class="btn-ghost" id="btn-launch-anyway" onclick="confirmUntrainedLaunch()">Launch anyway</button>
+            <button type="button" class="header-link" onclick="dismissUntrainedWarn()">Dismiss</button>
+          </div>
+        </div>
+        <p class="msg err hidden" id="desktop-err" style="margin-top:0.625rem"></p>
       </section>
     </div>
 
@@ -634,7 +1079,7 @@
           <summary>Choose a specific output device</summary>
           <div class="actions">
             <select class="select" id="mic_device"></select>
-            <button type="button" class="btn-ghost" onclick="startMic('selected')">Stream here</button>
+            <button type="button" class="btn-ghost" id="btn-mic-selected" onclick="startMic('selected')">Stream here</button>
             <button type="button" class="btn-ghost" onclick="loadMicDevices()">Refresh</button>
           </div>
         </details>
@@ -646,7 +1091,7 @@
           <span>Self-host on your own Modal &amp; API keys (Advanced)</span>
         </summary>
         <p class="desc" style="margin-bottom:0.75rem">Run 100% on your own Modal account ($30/mo free GPU credits) and your own Anthropic / Soniox API keys instead of Silently Cloud.</p>
-        <div class="seg" role="group" aria-label="Hosting mode">
+        <div class="seg" role="group" aria-label="Hosting mode" id="mode-tabs">
           <button type="button" class="active" id="mode-cloud" onclick="chooseMode('cloud')">Silently Cloud</button>
           <button type="button" id="mode-self" onclick="chooseMode('self_hosted')">Self-Hosted</button>
         </div>
@@ -676,20 +1121,321 @@
         </div>
       </details>
     </div>
+
+    <footer class="app-footer" id="app-footer">
+      <span id="app-version">Silently</span>
+      <span aria-hidden="true">&middot;</span>
+      <button type="button" class="footer-link" id="btn-check-updates" onclick="checkForUpdates()">Check for updates</button>
+      <span class="msg" id="update-check-msg"></span>
+    </footer>
   </div>
 </main>
 
 <script>
 const $ = (id) => document.getElementById(id);
+const _qs = new URLSearchParams(location.search);
+if (_qs.get("desktop") === "1") {
+  try { sessionStorage.setItem("silently_desktop", "1"); } catch {}
+}
+let isDesktop = _qs.get("desktop") === "1" || (() => {
+  try { return sessionStorage.getItem("silently_desktop") === "1"; } catch { return false; }
+})();
+let isFrozen = false;
+let setupPort = location.port || "8780";
 let currentMode = "cloud";
 let currentRecipe = "fast";
 let currentSpeaker = "";
 let defaultCloudUrl = "";
+let lastState = null;
 let lastCloudStatus = null;
+let lastTakesCount = 0;
+let cloudLoading = false;
+let cloudOffline = false;
+let lastDesktopStatus = null;
+let desktopSettingsInFlight = 0;
+let desktopActionErr = "";
+let desktopPollTimer = null;
+let wasConnectedViaLive = false;
+let trainTimer = null;
+let trainPolling = false;
+let pendingUntrainedAction = null;
+let appVersion = "";
+let lastUpdateStatus = null;
+let forceShowUpdateBanner = false;
+let mountedDismissed = false;
+let updatePollTimer = null;
+let updateReconnecting = false;
+
+const verLabel = (v) => String(v || "").replace(/^v/i, "");
+const isMacPlatform = () => (micPlatform ? micPlatform === "darwin" : /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || ""));
+
+function renderVersion() {
+  const v = appVersion || (lastUpdateStatus && lastUpdateStatus.current_version) || "";
+  $("app-version").textContent = v ? `Silently v${verLabel(v)}` : "Silently";
+}
+
+function renderUpdateBanner() {
+  const u = lastUpdateStatus;
+  if (u && u.current_version && !appVersion) {
+    appVersion = u.current_version;
+  }
+  renderVersion();
+
+  const activePhase = Boolean(u && ["downloading", "verifying", "installing"].includes(u.phase));
+  const readyPhase = Boolean(u && u.phase === "ready_to_mount" && !mountedDismissed);
+  const errPhase = Boolean(u && u.phase === "error" && u.update_available);
+  const availPhase = Boolean(u && u.update_available && (!u.dismissed || forceShowUpdateBanner));
+  const showBanner = Boolean(updateReconnecting || (u && (activePhase || readyPhase || errPhase || availPhase)));
+
+  const banner = $("update-banner");
+  banner.classList.toggle("hidden", !showBanner);
+  if (!showBanner) return;
+
+  const phase = updateReconnecting ? "installing" : (u.phase || "available");
+  banner.classList.toggle("is-ready", !updateReconnecting && phase === "ready_to_mount");
+  banner.classList.toggle("is-error", !updateReconnecting && phase === "error");
+
+  const relLink = $("update-rel-link");
+  if (u && u.release_url) {
+    relLink.href = u.release_url;
+    relLink.classList.remove("hidden");
+  } else {
+    relLink.classList.add("hidden");
+  }
+
+  const btnInstall = $("btn-update-install");
+  const btnManual = $("btn-update-manual");
+  const btnDismiss = $("btn-update-dismiss");
+  const prog = $("update-progress");
+  const fill = $("update-progress-fill");
+  const ver = verLabel(u && u.latest_version);
+
+  btnManual.classList.add("hidden");
+  prog.classList.add("hidden");
+  fill.classList.remove("indeterminate");
+
+  if (updateReconnecting) {
+    $("update-title").textContent = ver ? `Updating Silently to v${ver}` : "Updating Silently";
+    $("update-sub").textContent = "Installing update... Silently will reopen in a moment.";
+    prog.classList.remove("hidden");
+    fill.classList.add("indeterminate");
+    fill.style.width = "";
+    btnInstall.classList.remove("hidden");
+    btnInstall.disabled = true;
+    btnInstall.textContent = "Installing...";
+    btnDismiss.classList.add("hidden");
+    return;
+  }
+
+  if (phase === "downloading" || phase === "verifying" || phase === "installing") {
+    $("update-title").textContent = ver ? `Updating Silently to v${ver}` : "Updating Silently";
+    prog.classList.remove("hidden");
+    if (phase === "downloading") {
+      const pct = Math.max(0, Math.min(100, Math.round(Number(u.progress_pct || 0))));
+      $("update-sub").textContent = `Downloading v${ver}... ${pct}%`;
+      fill.style.width = `${pct}%`;
+      btnInstall.textContent = "Downloading...";
+    } else if (phase === "verifying") {
+      $("update-sub").textContent = "Verifying SHA-256 signature...";
+      fill.classList.add("indeterminate");
+      fill.style.width = "";
+      btnInstall.textContent = "Verifying...";
+    } else {
+      $("update-sub").textContent = "Saving your session and restarting Silently...";
+      fill.classList.add("indeterminate");
+      fill.style.width = "";
+      btnInstall.textContent = "Installing...";
+    }
+    btnInstall.classList.remove("hidden");
+    btnInstall.disabled = true;
+    btnDismiss.classList.add("hidden");
+    scheduleUpdatePoll();
+    return;
+  }
+
+  if (phase === "ready_to_mount") {
+    $("update-title").textContent = ver ? `Silently v${ver} downloaded` : "Update downloaded";
+    $("update-sub").textContent = u.message || "Opened Silently-macOS.dmg in Finder. Drag Silently to Applications, then reopen Silently.";
+    btnInstall.classList.add("hidden");
+    btnDismiss.classList.remove("hidden");
+    btnDismiss.textContent = "Dismiss";
+    return;
+  }
+
+  if (phase === "error") {
+    $("update-title").textContent = ver ? `Update to v${ver} failed` : "Update failed";
+    $("update-sub").textContent = u.error || "Could not complete update.";
+    if (!isFrozen || (u.asset_name && u.asset_sha256)) {
+      btnInstall.classList.remove("hidden");
+      btnInstall.disabled = false;
+      btnInstall.textContent = "Retry";
+    } else {
+      btnInstall.classList.add("hidden");
+    }
+    if (u.release_url) {
+      btnManual.href = u.release_url;
+      btnManual.classList.remove("hidden");
+    }
+    btnDismiss.classList.remove("hidden");
+    btnDismiss.textContent = "Later";
+    return;
+  }
+
+  $("update-title").textContent = `Silently v${ver} is available`;
+  const hasSession = Boolean(lastDesktopStatus && (lastDesktopStatus.enroll_running || lastDesktopStatus.live_running));
+  if (!isFrozen && u.message && u.message.includes("GitHub")) {
+    $("update-sub").textContent = u.message;
+  } else {
+    $("update-sub").textContent = "Your access code, voice recordings, and settings stay intact."
+      + (hasSession ? " Active session will be saved before restarting." : "");
+  }
+  btnInstall.classList.remove("hidden");
+  btnInstall.disabled = false;
+  if (!isFrozen) {
+    btnInstall.textContent = "View release";
+  } else if (isMacPlatform()) {
+    btnInstall.textContent = "Download update (.dmg)";
+  } else {
+    btnInstall.textContent = "Update & restart";
+  }
+  btnDismiss.classList.remove("hidden");
+  btnDismiss.textContent = "Later";
+}
+
+function scheduleUpdatePoll() {
+  if (updatePollTimer || updateReconnecting) return;
+  updatePollTimer = setTimeout(pollUpdateStatus, 400);
+}
+
+async function pollUpdateStatus() {
+  updatePollTimer = null;
+  if (updateReconnecting) return;
+  try {
+    const u = await api("/api/update/status");
+    if (u && typeof u === "object") {
+      lastUpdateStatus = u;
+      renderUpdateBanner();
+      if (["downloading", "verifying", "installing"].includes(u.phase)) {
+        updatePollTimer = setTimeout(pollUpdateStatus, 400);
+      }
+    }
+  } catch (e) {
+    if (lastUpdateStatus && ["verifying", "installing"].includes(lastUpdateStatus.phase)) {
+      startRestartReconnect();
+    } else if (lastUpdateStatus && lastUpdateStatus.phase === "downloading") {
+      updatePollTimer = setTimeout(pollUpdateStatus, 1000);
+    }
+  }
+}
+
+function startRestartReconnect() {
+  if (updateReconnecting) return;
+  updateReconnecting = true;
+  if (updatePollTimer) {
+    clearTimeout(updatePollTimer);
+    updatePollTimer = null;
+  }
+  renderUpdateBanner();
+  const tryReconnect = async () => {
+    try {
+      const r = await fetch("/api/state?fast=1", { cache: "no-store" });
+      if (r.ok) {
+        location.reload();
+        return;
+      }
+    } catch {}
+    setTimeout(tryReconnect, 1000);
+  };
+  setTimeout(tryReconnect, 1000);
+}
+
+async function installUpdate() {
+  $("btn-update-install").disabled = true;
+  mountedDismissed = false;
+  try {
+    const u = await api("/api/update/install", {});
+    if (u && typeof u === "object") {
+      lastUpdateStatus = u;
+      renderUpdateBanner();
+      if (["downloading", "verifying", "installing"].includes(u.phase)) {
+        scheduleUpdatePoll();
+      }
+    }
+  } catch (e) {
+    if (lastUpdateStatus && lastUpdateStatus.phase === "installing") {
+      startRestartReconnect();
+    } else {
+      lastUpdateStatus = Object.assign({}, lastUpdateStatus || { update_available: true }, {
+        phase: "error",
+        error: e.message || "Update failed.",
+      });
+      renderUpdateBanner();
+    }
+  }
+}
+
+async function dismissUpdate() {
+  if (lastUpdateStatus && lastUpdateStatus.phase === "ready_to_mount") {
+    mountedDismissed = true;
+    forceShowUpdateBanner = false;
+    renderUpdateBanner();
+    return;
+  }
+  forceShowUpdateBanner = false;
+  const ver = (lastUpdateStatus && lastUpdateStatus.latest_version) || "";
+  if (lastUpdateStatus) {
+    lastUpdateStatus = Object.assign({}, lastUpdateStatus, { dismissed: true });
+    renderUpdateBanner();
+  }
+  try {
+    const u = await api("/api/update/dismiss", { version: ver });
+    if (u && typeof u === "object") {
+      lastUpdateStatus = u;
+      renderUpdateBanner();
+    }
+  } catch {}
+}
+
+async function checkForUpdates() {
+  const btn = $("btn-check-updates");
+  const msg = $("update-check-msg");
+  btn.disabled = true;
+  msg.textContent = "Checking...";
+  msg.className = "msg";
+  try {
+    const res = await api("/api/update/check", { force: true });
+    if (res && typeof res === "object") {
+      lastUpdateStatus = res;
+      if (res.current_version) appVersion = res.current_version;
+      if (res.error) {
+        if (res.update_available) forceShowUpdateBanner = true;
+        renderUpdateBanner();
+        msg.textContent = res.error;
+        msg.className = "msg err";
+      } else if (res.update_available) {
+        forceShowUpdateBanner = true;
+        mountedDismissed = false;
+        renderUpdateBanner();
+        msg.textContent = `v${verLabel(res.latest_version)} available above`;
+        msg.className = "msg ok";
+      } else {
+        renderUpdateBanner();
+        msg.textContent = `Up to date (v${verLabel(res.current_version || appVersion)})`;
+        msg.className = "msg";
+      }
+    }
+  } catch (e) {
+    msg.textContent = e.message || "Offline · could not reach GitHub Releases";
+    msg.className = "msg err";
+  } finally {
+    btn.disabled = false;
+  }
+}
 
 function initTheme() {
   const saved = localStorage.getItem("silently_setup_theme");
-  const dark = saved === "dark";
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = saved ? saved === "dark" : prefersDark;
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
   $("theme-btn").textContent = dark ? "Light" : "Dark";
 }
@@ -702,14 +1448,45 @@ function toggleTheme() {
 }
 initTheme();
 
+function appendDesktopParams(url) {
+  const u = new URL(url, location.origin);
+  u.searchParams.set("desktop", "1");
+  u.searchParams.set("setup_port", String(setupPort));
+  return u.toString();
+}
+
+document.addEventListener("click", async (e) => {
+  const a = e.target.closest?.('a[href^="https://"], a[href^="http://"]');
+  if (!a || !isDesktop || window.pywebview) return;
+  let u;
+  try { u = new URL(a.href); } catch { return; }
+  if (u.hostname === "127.0.0.1" || u.hostname === "localhost") return;
+  e.preventDefault();
+  try {
+    await api("/api/open-external", { url: a.href });
+  } catch {
+    window.open(a.href, "_blank", "noopener,noreferrer");
+  }
+});
+
 function setRecipe(r) {
   currentRecipe = r;
   $("rec-fast").classList.toggle("active", r === "fast");
   $("rec-default").classList.toggle("active", r === "default");
 }
 
+function isAuthError(errOrObj) {
+  if (!errOrObj) return false;
+  if (errOrObj.status === 401 || errOrObj.status === 403) return true;
+  const d = errOrObj.data || errOrObj;
+  if (d.http_status === 401 || d.http_status === 403 || d.status_code === 401 || d.status_code === 403 || d.auth_error === true) return true;
+  const msg = String(errOrObj.message || d.error || "");
+  return /invalid.*code|invalid.*token|unauthorized|forbidden|401/i.test(msg);
+}
+
 function applyModeUI(m) {
   currentMode = m;
+  const hideSelf = isDesktop || isFrozen;
   $("mode-cloud").classList.toggle("active", m === "cloud");
   $("mode-self").classList.toggle("active", m === "self_hosted");
   $("adv-cloud").classList.toggle("hidden", m !== "cloud");
@@ -725,27 +1502,36 @@ function applyModeUI(m) {
     $("acct-meta").innerHTML = "<span>Running on your own Modal and API keys.</span>";
     $("acct-links").innerHTML =
       `<button type="button" class="drop-link" onclick="chooseMode('cloud')">Switch to Silently Cloud &rarr;</button>` +
-      `<button type="button" class="drop-link" onclick="$('advanced-drawer').open = true; $('advanced-drawer').scrollIntoView({behavior:'smooth'});">Edit self-hosted keys</button>`;
+      (hideSelf ? "" : `<button type="button" class="drop-link" onclick="$('advanced-drawer').open = true; $('advanced-drawer').scrollIntoView({behavior:'smooth'});">Edit self-hosted keys</button>`);
     $("steps-flow").classList.remove("hidden");
   } else {
+    const retryBtn = cloudOffline
+      ? `<button type="button" class="drop-link" onclick="refreshCloudStatus()">Retry</button>`
+      : "";
     $("acct-links").innerHTML =
       `<a class="drop-link" href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">Open Dashboard &amp; top up &rarr;</a>` +
-      `<button type="button" class="drop-link" onclick="loadState()">Refresh</button>` +
+      retryBtn +
+      `<button type="button" class="drop-link" onclick="loadState(false)">Refresh</button>` +
       `<button type="button" class="drop-link" onclick="switchCode()">Switch code</button>` +
-      `<button type="button" class="drop-link" onclick="chooseMode('self_hosted')">Use self-hosted</button>`;
+      (hideSelf ? "" : `<button type="button" class="drop-link" onclick="chooseMode('self_hosted')">Use self-hosted</button>`);
     renderAccount(lastCloudStatus);
   }
+  updateStepGuidance();
 }
 
 async function chooseMode(m) {
   applyModeUI(m);
-  if (m === "self_hosted") {
+  if (m === "self_hosted" && !isDesktop && !isFrozen) {
     $("advanced-drawer").open = true;
   }
   try {
     const res = await api("/api/config", { mode: m });
-    lastCloudStatus = res.cloud_status || null;
+    if (res.cloud_status && !res.cloud_status.error) {
+      lastCloudStatus = res.cloud_status;
+      cloudOffline = false;
+    }
     if (m === "cloud") renderAccount(lastCloudStatus);
+    updateStepGuidance();
   } catch (e) {
     // Keep UI state even if save fails
   }
@@ -754,41 +1540,105 @@ async function chooseMode(m) {
 async function api(path, body) {
   const opts = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
   const r = await fetch(path, opts);
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || r.statusText);
+  let data = {};
+  try { data = await r.json(); } catch {}
+  if (!r.ok) {
+    const err = new Error(data.error || r.statusText || ("HTTP " + r.status));
+    err.status = r.status;
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 
 function renderTakesProgress(n, summary) {
+  lastTakesCount = Number(n || 0);
   $("takes-info").textContent = summary || "Record scripted sentences with the band snug on your throat.";
-  const pct = Math.max(0, Math.min(100, (n / 1000) * 100));
+  const pct = Math.max(0, Math.min(100, (lastTakesCount / 1000) * 100));
   $("takes-fill").style.width = pct + "%";
-  $("ms-0").textContent = `${n} recorded`;
-  $("ms-250").classList.toggle("hit", n >= 250);
-  $("ms-500").classList.toggle("hit", n >= 500);
-  $("ms-1000").classList.toggle("hit", n >= 1000);
+  $("ms-0").textContent = `${lastTakesCount} recorded`;
+  $("ms-250").classList.toggle("hit", lastTakesCount >= 250);
+  $("ms-500").classList.toggle("hit", lastTakesCount >= 500);
+  $("ms-1000").classList.toggle("hit", lastTakesCount >= 1000);
+  updateStepGuidance();
 }
 
 function renderAccount(cs) {
+  const hasSavedToken = !!(lastState && lastState.config && lastState.config.has_cloud_token);
+
+  if (cloudLoading && hasSavedToken && (!cs || cs.error)) {
+    $("signin-err").classList.add("hidden");
+    $("card-signin").classList.add("hidden");
+    $("card-account").classList.remove("hidden");
+    $("steps-flow").classList.remove("hidden");
+    $("acct-label").textContent = "Silently Cloud";
+    $("acct-balance").textContent = currentSpeaker ? currentSpeaker : "Connecting...";
+    $("acct-badge").textContent = "Checking account...";
+    $("acct-badge").className = "badge";
+    $("acct-meta").innerHTML = "<span>Loading account status...</span>";
+    return;
+  }
+
+  if (cloudOffline && hasSavedToken) {
+    $("signin-err").classList.add("hidden");
+    $("card-signin").classList.add("hidden");
+    $("card-account").classList.remove("hidden");
+    $("steps-flow").classList.remove("hidden");
+    if (cs && !cs.error) {
+      const rem = Number(cs.remaining_usd ?? 0).toFixed(2);
+      const bonus = Number(cs.data_bonus_usd ?? 0).toFixed(0);
+      const cap = Number(cs.daily_cap_usd ?? 5).toFixed(0);
+      $("acct-label").textContent = "Compute credit remaining";
+      $("acct-balance").textContent = `$${rem}`;
+      $("acct-badge").textContent = "Offline · saved access code";
+      $("acct-badge").className = "badge warn";
+      const meta = $("acct-meta");
+      meta.textContent = "";
+      for (const [lbl, val] of [
+        ["Speaker ", String(cs.speaker_id || "")],
+        ["Daily cap ", `$${cap}/day`],
+        ["Data bonus ", `$${bonus} / $10`],
+      ]) {
+        const sp = document.createElement("span");
+        sp.appendChild(document.createTextNode(lbl));
+        const st = document.createElement("strong");
+        st.textContent = val;
+        sp.appendChild(st);
+        meta.appendChild(sp);
+      }
+    } else {
+      $("acct-label").textContent = "Saved access code";
+      $("acct-balance").textContent = currentSpeaker || "Offline";
+      $("acct-badge").textContent = "Offline · saved access code";
+      $("acct-badge").className = "badge warn";
+      $("acct-meta").innerHTML = "<span>Connect to the internet to check credit or train on Cloud. Local voice setup works offline.</span>";
+    }
+    return;
+  }
+
   if (!cs || cs.error) {
     $("card-signin").classList.remove("hidden");
     $("card-account").classList.add("hidden");
     $("steps-flow").classList.add("hidden");
+    $("btn-signin-cancel").classList.add("hidden");
     if (cs && cs.error) {
       $("signin-err").textContent = cs.error;
       $("signin-err").classList.remove("hidden");
     }
     return;
   }
+
   $("signin-err").classList.add("hidden");
   $("card-signin").classList.add("hidden");
   $("card-account").classList.remove("hidden");
   $("steps-flow").classList.remove("hidden");
+  $("btn-signin-cancel").classList.add("hidden");
 
   const rem = Number(cs.remaining_usd ?? 0).toFixed(2);
   const bonus = Number(cs.data_bonus_usd ?? 0).toFixed(0);
   const cap = Number(cs.daily_cap_usd ?? 5).toFixed(0);
-  const ready = cs.ready ? "Model ready" : (cs.training_status === "not_started" ? "Not trained yet" : cs.training_status);
+  const ts = cs.training_status || cs.status || "not_started";
+  const ready = cs.ready ? "Model ready" : (ts === "not_started" ? "Not trained yet" : ts);
 
   $("acct-label").textContent = "Compute credit remaining";
   $("acct-balance").textContent = `$${rem}`;
@@ -815,9 +1665,146 @@ function renderAccount(cs) {
   }
 }
 
-async function loadState() {
+function updateStepGuidance() {
+  const nOpen = lastTakesCount;
+  const isReady = currentMode === "cloud"
+    ? !!(lastCloudStatus && !lastCloudStatus.error && lastCloudStatus.ready)
+    : !!(lastState && lastState.config && (lastState.config.self_hosted_url || lastState.config.self_hosted_tags));
+  const activeStep = isReady ? 3 : (nOpen >= 100 ? 2 : 1);
+
+  $("card-enroll").classList.toggle("step-active", activeStep === 1);
+  $("card-train").classList.toggle("step-active", activeStep === 2);
+  $("card-live").classList.toggle("step-active", activeStep === 3);
+
+  const btnTrain = $("btn-train");
+  const trainNote = $("train-gate-note");
+  if (!trainPolling) {
+    if (nOpen === 0) {
+      btnTrain.disabled = true;
+      btnTrain.className = "btn-ghost";
+      trainNote.textContent = "Record silent sentences in Step 01 first.";
+      trainNote.classList.remove("hidden");
+    } else if (nOpen < 100) {
+      btnTrain.disabled = false;
+      btnTrain.className = "btn-ghost";
+      trainNote.textContent = "At least 100 sentences recommended (250+ for solid everyday accuracy).";
+      trainNote.classList.remove("hidden");
+    } else {
+      btnTrain.disabled = false;
+      btnTrain.className = "cta";
+      trainNote.textContent = "";
+      trainNote.classList.add("hidden");
+    }
+  } else {
+    btnTrain.disabled = true;
+    trainNote.classList.add("hidden");
+  }
+
+  const cloudNotReady = currentMode === "cloud" && !!lastCloudStatus && !lastCloudStatus.error && !lastCloudStatus.ready;
+  const liveRunning = !!(isDesktop && lastDesktopStatus && lastDesktopStatus.live_running);
+  const muteLive = !liveRunning && cloudNotReady;
+  $("btn-start-dictate").classList.toggle("cta", !muteLive);
+  $("btn-start-dictate").classList.toggle("btn-ghost", muteLive);
+  $("btn-live-cli").classList.toggle("cta", !muteLive);
+  $("btn-live-cli").classList.toggle("btn-ghost", muteLive);
+
+  if (muteLive) {
+    $("live-gate-note").textContent = "Complete Step 02 (Train my model) first so Silently knows your voice.";
+    $("live-gate-note").classList.remove("hidden");
+  } else {
+    $("live-gate-note").textContent = "";
+    $("live-gate-note").classList.add("hidden");
+    $("live-untrained-warn").classList.add("hidden");
+    pendingUntrainedAction = null;
+  }
+}
+
+function checkResumeTrain(s, cs) {
+  const ts = String((cs && (cs.training_status || cs.status)) || "").toLowerCase();
+  const active = Boolean((s && s.train_running) || ts === "training" || ts === "queued" || ts === "running");
+  if (active && !trainPolling && !trainTimer) {
+    $("btn-train").disabled = true;
+    if (!$("train-msg").textContent) {
+      $("train-msg").textContent = ts ? `Cloud training: ${ts}...` : "Training in progress...";
+    }
+    pollTrain();
+  }
+}
+
+async function fetchCloudStatusRaw() {
   try {
-    const s = await api("/api/state");
+    const res = await api("/api/cloud/status");
+    return res && res.cloud_status !== undefined ? res.cloud_status : res;
+  } catch (e) {
+    if (e.status === 404) {
+      const s = await api("/api/state");
+      return s.cloud_status || s.cloud || null;
+    }
+    throw e;
+  }
+}
+
+async function refreshCloudStatus() {
+  if (currentMode !== "cloud" || !(lastState && lastState.config && lastState.config.has_cloud_token)) return;
+  try {
+    const cs = await fetchCloudStatusRaw();
+    cloudLoading = false;
+    if (cs && !cs.error) {
+      lastCloudStatus = cs;
+      cloudOffline = false;
+      applyModeUI("cloud");
+      checkResumeTrain(lastState, cs);
+    } else if (cs && cs.error) {
+      if (isAuthError(cs)) {
+        lastCloudStatus = cs;
+        cloudOffline = false;
+      } else {
+        cloudOffline = true;
+      }
+      applyModeUI("cloud");
+    }
+  } catch (e) {
+    cloudLoading = false;
+    if (isAuthError(e)) {
+      lastCloudStatus = { error: e.message };
+      cloudOffline = false;
+    } else {
+      cloudOffline = true;
+    }
+    applyModeUI("cloud");
+  }
+}
+
+async function loadState(fast = true) {
+  try {
+    const s = await api(fast ? "/api/state?fast=1" : "/api/state");
+    lastState = s;
+    if (s.is_desktop === true) {
+      isDesktop = true;
+      try { sessionStorage.setItem("silently_desktop", "1"); } catch {}
+    }
+    if (s.desktop !== undefined) {
+      lastDesktopStatus = s.desktop || null;
+      if (s.desktop && s.desktop.is_frozen === true) isFrozen = true;
+      if (s.desktop && s.desktop.setup_port) setupPort = String(s.desktop.setup_port);
+    }
+    if (s.version) appVersion = String(s.version);
+    if (s.update !== undefined) {
+      lastUpdateStatus = s.update || null;
+      if (lastUpdateStatus && lastUpdateStatus.current_version && !appVersion) {
+        appVersion = String(lastUpdateStatus.current_version);
+      }
+    }
+    applyDesktopShell();
+    renderUpdateBanner();
+
+    if (isDesktop && s.desktop && s.desktop.enroll_running) {
+      api("/api/enroll/stop", {}).then(() => {
+        refreshTakes().catch(() => {});
+        if (!$("band-label").classList.contains("found")) detectBand();
+      }).catch(() => {});
+    }
+
     defaultCloudUrl = s.config.cloud_url || "";
     $("cloud_url").value = s.config.custom_cloud_url || "";
     $("self_hosted_url").value = s.config.self_hosted_url || "";
@@ -827,8 +1814,48 @@ async function loadState() {
     renderTakesProgress(s.takes_count || 0, s.takes_summary);
     if (s.train_log) $("train-log").textContent = s.train_log;
 
-    lastCloudStatus = s.cloud_status || null;
-    applyModeUI(s.config.mode || "cloud");
+    const cachedCloud = s.cloud_status || s.cloud || null;
+    const hasToken = !!(s.config && s.config.has_cloud_token);
+    const mode = s.config.mode || "cloud";
+
+    if (mode === "cloud" && hasToken) {
+      if (cachedCloud && !cachedCloud.error) {
+        lastCloudStatus = cachedCloud;
+        cloudOffline = false;
+        cloudLoading = false;
+      } else if (cachedCloud && cachedCloud.error) {
+        if (isAuthError(cachedCloud)) {
+          lastCloudStatus = cachedCloud;
+          cloudOffline = false;
+          cloudLoading = false;
+        } else {
+          cloudOffline = true;
+          cloudLoading = false;
+        }
+      } else if (s.cloud_loading || fast) {
+        cloudLoading = true;
+        cloudOffline = false;
+      } else {
+        lastCloudStatus = null;
+        cloudLoading = false;
+        cloudOffline = false;
+      }
+    } else {
+      lastCloudStatus = cachedCloud;
+      cloudLoading = false;
+      cloudOffline = false;
+    }
+
+    if ((isFrozen && mode === "self_hosted") || (isDesktop && mode === "self_hosted" && !s.config.self_hosted_url)) {
+      await chooseMode("cloud");
+    } else {
+      applyModeUI(mode);
+    }
+
+    checkResumeTrain(s, lastCloudStatus);
+    if (currentMode === "cloud" && hasToken && (s.cloud_loading || fast)) {
+      refreshCloudStatus();
+    }
   } catch (e) {
     $("signin-err").textContent = e.message;
     $("signin-err").classList.remove("hidden");
@@ -836,8 +1863,9 @@ async function loadState() {
 }
 
 async function signInCode() {
-  const code = $("code-input").value.trim();
+  const code = $("code-input").value.trim().toUpperCase();
   if (!code) return;
+  $("code-input").value = code;
   $("btn-signin").disabled = true;
   $("btn-signin").textContent = "Checking...";
   $("signin-err").classList.add("hidden");
@@ -848,7 +1876,10 @@ async function signInCode() {
       cloud_token: code,
     });
     if (res.cloud_status && !res.cloud_status.error) {
+      lastState = Object.assign({}, lastState || {}, { config: res.config || Object.assign({}, (lastState && lastState.config) || {}, { has_cloud_token: true }) });
       lastCloudStatus = res.cloud_status;
+      cloudOffline = false;
+      cloudLoading = false;
       applyModeUI("cloud");
       refreshTakes();
     } else {
@@ -865,6 +1896,12 @@ async function signInCode() {
 }
 
 function switchCode() {
+  const canCancel = !!(
+    (lastState && lastState.config && lastState.config.has_cloud_token) ||
+    cloudOffline ||
+    (lastCloudStatus && !lastCloudStatus.error)
+  );
+  $("btn-signin-cancel").classList.toggle("hidden", !canCancel);
   $("card-account").classList.add("hidden");
   $("steps-flow").classList.add("hidden");
   $("card-signin").classList.remove("hidden");
@@ -872,12 +1909,19 @@ function switchCode() {
   $("code-input").select();
 }
 
+function cancelSwitchCode() {
+  $("signin-err").classList.add("hidden");
+  $("card-signin").classList.add("hidden");
+  $("btn-signin-cancel").classList.add("hidden");
+  applyModeUI("cloud");
+}
+
 async function saveCloudUrl() {
   try {
     const val = $("cloud_url").value.trim();
     await api("/api/config", { mode: "cloud", cloud_url: val || defaultCloudUrl });
     $("adv-cloud-msg").textContent = val ? "Custom endpoint saved." : "Reset to default.";
-    loadState();
+    loadState(false);
   } catch (e) {
     $("adv-cloud-msg").textContent = e.message;
   }
@@ -896,7 +1940,7 @@ async function saveSelf() {
     currentSpeaker = spk;
     $("anthropic_key").value = "";
     $("self-msg").textContent = "Saved!";
-    loadState();
+    loadState(false);
   } catch (e) {
     $("self-msg").textContent = e.message;
   }
@@ -911,20 +1955,30 @@ async function refreshTakes() {
 async function launchEnroll() {
   const name = currentSpeaker || $("speaker_name").value.trim();
   if (!name) {
-    $("enroll-msg").textContent = "Set your speaker name in Self-Host / Advanced first.";
+    $("enroll-msg").textContent = (isDesktop || isFrozen)
+      ? "Sign in with your access code first."
+      : "Set your speaker name in Self-Host / Advanced first.";
     $("enroll-msg").className = "msg err";
     return;
   }
+  const btn = $("btn-enroll");
+  btn.disabled = true;
   $("enroll-msg").textContent = "Opening voice setup...";
   $("enroll-msg").className = "msg";
   try {
     const r = await api("/api/launch/enroll", { speaker: name });
-    $("enroll-msg").textContent = "Opened at " + r.url;
-    $("enroll-msg").className = "msg ok";
-    window.open(r.url, "_blank");
+    if (isDesktop) {
+      location.href = appendDesktopParams(r.url);
+    } else {
+      $("enroll-msg").textContent = "Opened at " + r.url;
+      $("enroll-msg").className = "msg ok";
+      window.open(r.url, "_blank");
+    }
   } catch (e) {
     $("enroll-msg").textContent = e.message;
     $("enroll-msg").className = "msg err";
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -949,24 +2003,77 @@ async function startTrain() {
     $("train-msg").textContent = e.message;
     $("train-msg").className = "msg err";
     $("btn-train").disabled = false;
+    updateStepGuidance();
   }
 }
 
 async function pollTrain() {
-  for (;;) {
+  if (trainTimer) {
+    clearTimeout(trainTimer);
+    trainTimer = null;
+  }
+  trainPolling = true;
+  updateStepGuidance();
+  try {
     const s = await api("/api/train/status");
-    $("train-log").textContent = s.log || "";
-    $("train-msg").textContent = s.status;
-    if (!s.running) {
-      $("btn-train").disabled = false;
-      loadState();
+    if (s.log) $("train-log").textContent = s.log;
+    if (s.status && s.status !== "idle") $("train-msg").textContent = s.status;
+    if (s.running) {
+      trainTimer = setTimeout(pollTrain, 2000);
       return;
     }
-    await new Promise((r) => setTimeout(r, 2000));
+    if (currentMode === "cloud" && lastState && lastState.config && lastState.config.has_cloud_token) {
+      try {
+        const cs = await fetchCloudStatusRaw();
+        if (cs && !cs.error) {
+          lastCloudStatus = cs;
+          cloudOffline = false;
+          renderAccount(cs);
+          const ts = String(cs.training_status || cs.status || "").toLowerCase();
+          if (ts === "training" || ts === "queued" || ts === "running") {
+            $("train-msg").textContent = `Cloud training: ${ts}...`;
+            trainTimer = setTimeout(pollTrain, 4000);
+            return;
+          }
+        }
+      } catch {}
+    }
+    trainPolling = false;
+    updateStepGuidance();
+    loadState(false);
+  } catch (e) {
+    trainTimer = setTimeout(pollTrain, 6000);
   }
 }
 
-async function launchLive() {
+function isCloudUntrained() {
+  return currentMode === "cloud" && !!lastCloudStatus && !lastCloudStatus.error && !lastCloudStatus.ready;
+}
+
+function dismissUntrainedWarn() {
+  pendingUntrainedAction = null;
+  $("live-untrained-warn").classList.add("hidden");
+}
+
+function confirmUntrainedLaunch() {
+  const act = pendingUntrainedAction;
+  dismissUntrainedWarn();
+  if (act === "dictate") doStartDictating();
+  else if (act === "bg") doStartBackgroundDictating();
+  else if (act === "cli") doLaunchLive();
+}
+
+function launchLive() {
+  if (isCloudUntrained()) {
+    pendingUntrainedAction = "cli";
+    $("live-untrained-warn").classList.remove("hidden");
+    return;
+  }
+  doLaunchLive();
+}
+
+async function doLaunchLive() {
+  $("btn-live-cli").disabled = true;
   $("live-msg").textContent = "Connecting to band and starting...";
   $("live-msg").className = "msg";
   try {
@@ -977,11 +2084,201 @@ async function launchLive() {
   } catch (e) {
     $("live-msg").textContent = e.message;
     $("live-msg").className = "msg err";
+  } finally {
+    $("btn-live-cli").disabled = false;
+  }
+}
+
+function applyDesktopShell() {
+  const hideSelf = isDesktop || isFrozen;
+  $("wordmark-link").href = isDesktop ? "/?desktop=1" : "/";
+  $("signin-self-links").classList.toggle("hidden", hideSelf);
+  $("mode-tabs").classList.toggle("hidden", hideSelf);
+  $("advanced-drawer").classList.toggle("hidden", isDesktop);
+  renderDesktopUI();
+  if (isDesktop && !desktopPollTimer) {
+    desktopPollTimer = setInterval(pollDesktopStatus, 2500);
+  }
+}
+
+function renderDesktopUI() {
+  const d = lastDesktopStatus || {};
+  const liveRunning = !!(isDesktop && d.live_running);
+  const isMac = micPlatform ? micPlatform === "darwin" : /Mac/i.test(navigator.platform || "");
+
+  if (isDesktop) {
+    $("live-desc").textContent = "Dictate into any active app on your computer, or open the Live, Typing Test, and Listen workspace.";
+  } else {
+    $("live-desc").innerHTML = 'Opens Live, Typing Test, and Listen tabs. Run <code class="inline">silently typer --all</code> in another terminal to type into any app.';
+  }
+
+  $("desktop-controls").classList.toggle("hidden", !isDesktop);
+  $("btn-live-cli").classList.toggle("hidden", isDesktop);
+  $("btn-start-dictate").classList.toggle("hidden", !isDesktop || liveRunning);
+  $("btn-start-bg").classList.toggle("hidden", !isDesktop || liveRunning);
+  $("btn-open-live").classList.toggle("hidden", !isDesktop || !liveRunning);
+  $("btn-stop-live").classList.toggle("hidden", !isDesktop || !liveRunning);
+
+  const pill = $("live-status-pill");
+  pill.classList.toggle("hidden", !liveRunning);
+  pill.classList.toggle("listening", liveRunning && (d.phase === "listening" || d.phase === "reading"));
+
+  if (!liveRunning && $("live-msg").textContent.startsWith("Listening in background")) {
+    $("live-msg").textContent = "";
+    $("live-msg").className = "msg";
+  }
+
+  $("opt-typer").checked = !!d.typer_enabled;
+  $("opt-pill").checked = !!d.pill_enabled;
+  const hotkey = d.ptt_hotkey || "ralt";
+  for (const k of ["ralt", "ctrl_space", "off"]) {
+    $("ptt-" + k).classList.toggle("active", hotkey === k);
+  }
+  $("ptt-ralt").textContent = isMac ? "Right Option" : "Right Alt";
+  $("mac-ax-note").classList.toggle("hidden", !(isMac && d.typer_enabled && d.accessibility_ok === false));
+  $("accessibility-warn").classList.toggle("hidden", !(isDesktop && isMac && !d.typer_enabled && d.accessibility_ok === false));
+  renderUpdateBanner();
+
+  const errText = desktopActionErr || (isDesktop && d.last_error) || "";
+  $("desktop-err").textContent = errText;
+  $("desktop-err").classList.toggle("hidden", !errText);
+
+  if (isDesktop && d.connected) {
+    wasConnectedViaLive = true;
+    if (!$("band-rescan").disabled && !$("band-label").classList.contains("found")) {
+      $("band-label").className = "found";
+      $("band-label").textContent = "Band connected · Live active";
+    }
+  } else if (wasConnectedViaLive && !d.connected) {
+    wasConnectedViaLive = false;
+    detectBand();
+  }
+  updateStepGuidance();
+}
+
+async function pollDesktopStatus() {
+  if (!isDesktop || document.hidden || desktopSettingsInFlight > 0 || updateReconnecting) return;
+  try {
+    const st = await api("/api/desktop/status");
+    if (desktopSettingsInFlight === 0 && st && typeof st === "object") {
+      lastDesktopStatus = st;
+      if (st.version) appVersion = String(st.version);
+      if (st.update !== undefined && !updatePollTimer && !updateReconnecting) {
+        lastUpdateStatus = st.update || null;
+      }
+      renderDesktopUI();
+    }
+  } catch (e) {
+    // Ignore transient poll errors
+  }
+}
+
+async function updateDesktopSetting(key, val) {
+  desktopSettingsInFlight++;
+  desktopActionErr = "";
+  if (!lastDesktopStatus) lastDesktopStatus = {};
+  const prev = lastDesktopStatus[key];
+  lastDesktopStatus[key] = val;
+  renderDesktopUI();
+  try {
+    const res = await api("/api/desktop/settings", { [key]: val });
+    if (res && typeof res === "object") {
+      lastDesktopStatus = res;
+    }
+  } catch (e) {
+    lastDesktopStatus[key] = prev;
+    desktopActionErr = e.message;
+  } finally {
+    desktopSettingsInFlight = Math.max(0, desktopSettingsInFlight - 1);
+    renderDesktopUI();
+  }
+}
+
+function startDictating() {
+  if (isCloudUntrained()) {
+    pendingUntrainedAction = "dictate";
+    $("live-untrained-warn").classList.remove("hidden");
+    return;
+  }
+  doStartDictating();
+}
+
+async function doStartDictating() {
+  $("btn-start-dictate").disabled = true;
+  $("btn-start-bg").disabled = true;
+  $("live-msg").textContent = "Connecting to band and starting...";
+  $("live-msg").className = "msg";
+  try {
+    const r = await api("/api/launch/live", {});
+    location.href = appendDesktopParams(r.url);
+  } catch (e) {
+    $("live-msg").textContent = e.message;
+    $("live-msg").className = "msg err";
+    $("btn-start-dictate").disabled = false;
+    $("btn-start-bg").disabled = false;
+  }
+}
+
+function startBackgroundDictating() {
+  if (isCloudUntrained()) {
+    pendingUntrainedAction = "bg";
+    $("live-untrained-warn").classList.remove("hidden");
+    return;
+  }
+  doStartBackgroundDictating();
+}
+
+async function doStartBackgroundDictating() {
+  $("btn-start-dictate").disabled = true;
+  $("btn-start-bg").disabled = true;
+  $("live-msg").textContent = "Connecting to band in background...";
+  $("live-msg").className = "msg";
+  try {
+    await api("/api/launch/live", {});
+    lastDesktopStatus = Object.assign({}, lastDesktopStatus || {}, { live_running: true });
+    try {
+      const st = await api("/api/desktop/status");
+      if (st && typeof st === "object") lastDesktopStatus = st;
+    } catch {}
+    $("live-msg").textContent = "Listening in background · switch to any app and talk";
+    $("live-msg").className = "msg ok";
+    renderDesktopUI();
+  } catch (e) {
+    $("live-msg").textContent = e.message;
+    $("live-msg").className = "msg err";
+  } finally {
+    $("btn-start-dictate").disabled = false;
+    $("btn-start-bg").disabled = false;
+  }
+}
+
+function openLiveWorkspace() {
+  location.href = appendDesktopParams("http://127.0.0.1:8790/");
+}
+
+async function stopLive() {
+  $("btn-stop-live").disabled = true;
+  $("btn-open-live").disabled = true;
+  $("live-msg").textContent = "Stopping...";
+  $("live-msg").className = "msg";
+  try {
+    const res = await api("/api/live/stop", {});
+    lastDesktopStatus = (res && res.desktop) ? res.desktop : Object.assign({}, lastDesktopStatus || {}, { live_running: false, connected: false });
+    $("live-msg").textContent = "";
+    $("live-msg").className = "msg";
+    renderDesktopUI();
+  } catch (e) {
+    $("live-msg").textContent = e.message;
+    $("live-msg").className = "msg err";
+  } finally {
+    $("btn-stop-live").disabled = false;
+    $("btn-open-live").disabled = false;
   }
 }
 
 let virtualCableIdx = null;
 let micPlatform = "";
+let micBusy = false;
 
 async function detectBand() {
   $("band-label").className = "";
@@ -993,6 +2290,9 @@ async function detectBand() {
       const via = r.link === "ble" ? "Bluetooth" : `USB (${r.detail})`;
       $("band-label").className = "found";
       $("band-label").textContent = `Band found: ${via}`;
+    } else if (isDesktop && lastDesktopStatus && lastDesktopStatus.connected) {
+      $("band-label").className = "found";
+      $("band-label").textContent = "Band connected · Live active";
     } else {
       $("band-label").textContent = "No band found (power it on or plug in)";
     }
@@ -1008,6 +2308,7 @@ async function loadMicDevices() {
     const r = await api("/api/mic/devices");
     virtualCableIdx = r.virtual_index;
     micPlatform = r.platform || "";
+    renderDesktopUI();
     const sel = $("mic_device");
     sel.innerHTML = "";
     for (const d of r.devices) {
@@ -1027,7 +2328,7 @@ async function loadMicDevices() {
     $("btn-mic-install").textContent = isMac ? "Install BlackHole 2ch" : "Install VB-Cable";
     $("btn-mic-monitor").className = hasCable ? "btn-ghost" : "cta";
     $("mic-desc").textContent = hasCable
-      ? `Virtual mic cable detected. Click once to stream your band as a normal microphone in Zoom, Discord, voice notes, or any dictation app.`
+      ? "Virtual mic cable detected. Click once to stream your band as a normal microphone in Zoom, Discord, voice notes, or any dictation app."
       : (isMac
         ? "Install free BlackHole 2ch (brew install blackhole-2ch) so any Mac app sees your band as a regular microphone, or test in your headphones now."
         : "Install free VB-Cable once so any Windows app sees your band as a regular microphone, or test in your headphones now.");
@@ -1035,6 +2336,14 @@ async function loadMicDevices() {
   } catch (e) {
     $("mic-msg").textContent = e.message;
   }
+}
+
+function setMicDisabled(disabled) {
+  micBusy = disabled;
+  $("btn-mic-cable").disabled = disabled;
+  $("btn-mic-monitor").disabled = disabled;
+  $("btn-mic-stop").disabled = disabled;
+  $("btn-mic-selected").disabled = disabled;
 }
 
 function renderMic(st) {
@@ -1050,6 +2359,8 @@ function renderMic(st) {
 }
 
 async function startMic(mode) {
+  if (micBusy) return;
+  setMicDisabled(true);
   $("mic-msg").textContent = "Connecting to band...";
   $("mic-msg").className = "msg";
   try {
@@ -1060,19 +2371,29 @@ async function startMic(mode) {
   } catch (e) {
     $("mic-msg").textContent = e.message;
     $("mic-msg").className = "msg err";
+  } finally {
+    setMicDisabled(false);
   }
 }
 
 async function stopMic() {
+  if (micBusy) return;
+  setMicDisabled(true);
+  $("mic-msg").textContent = "Stopping...";
+  $("mic-msg").className = "msg";
   try {
     renderMic(await api("/api/mic/stop", {}));
   } catch (e) {
     $("mic-msg").textContent = e.message;
+    $("mic-msg").className = "msg err";
+  } finally {
+    setMicDisabled(false);
   }
 }
 
+applyDesktopShell();
 detectBand();
-loadState();
+loadState(true);
 loadMicDevices();
 </script>
 </body>

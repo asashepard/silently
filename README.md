@@ -82,7 +82,25 @@ You wear a small sealed microphone on your throat (a **Seeed XIAO nRF52840 Sense
 
 ## Quick start
 
-### 1. Install (Python 3.10+, Windows or macOS)
+### Option A: Desktop App (Silently Cloud, zero Python setup)
+
+Best for band owners and anyone using Silently Cloud. No terminal, virtual environment, or Python install required.
+
+<p>
+  <a href="https://github.com/asashepard/silently/releases/latest/download/Silently-macOS.dmg"><strong>Download for Mac (.dmg)</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://github.com/asashepard/silently/releases/latest/download/Silently-Setup.exe"><strong>Download for Windows (.exe)</strong></a>
+</p>
+
+1. **Install & launch:** Open the `.dmg` on macOS (drag **Silently** to Applications) or run `Silently-Setup.exe` on Windows (no admin prompt required). Silently runs in your **menu bar / system tray**.
+2. **Everything built in:** Includes the desktop window, **Use band as microphone** (virtual mic bridge), guided voice setup, a **floating dictation pill**, and **built-in keystroke typing** into any active app (Slack, Cursor, Notion, Monkeytype).
+3. **Connect & start:** Turn on your band over Bluetooth or plug it in via USB. Use **Use band as microphone** immediately with zero training, or enter your 6-character access code (claim one at <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">silently.sh/dashboard</a>), click **Open voice setup** to record sentences, click **Train my model**, and click **Start Dictating**.
+
+---
+
+### Option B: Install from source (CLI & Self-Hosted)
+
+#### 1. Install (Python 3.10+, Windows or macOS)
 
 ```bash
 git clone https://github.com/asashepard/silently.git
@@ -98,7 +116,7 @@ python -m venv .venv
 .venv/bin/python -m pip install -e . --no-deps
 ```
 
-### 2. Open the Setup Hub
+#### 2. Open the Setup Hub
 
 ```bash
 silently
@@ -106,7 +124,7 @@ silently
 
 This opens **`http://127.0.0.1:8780`** to guide you through connecting your band, choosing **Silently Cloud** or **Self-Hosted**, recording your voice, and training your model, with no manual config files required.
 
-### 3. Daily use
+#### 3. Daily use
 
 ```bash
 silently mic                 # Use the band as a normal wireless/USB mic in any app (no training needed)

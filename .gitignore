@@ -18,6 +18,10 @@ __pycache__/
 .tools/
 firmware/*/build*/
 
+# Packaging & build outputs
+dist/
+build/
+
 # OS / editor noise
 .DS_Store
 Thumbs.db

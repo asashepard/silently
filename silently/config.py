@@ -2,10 +2,12 @@
 
 import json
 import os
+import threading
 
 from silently.paths import DATA_DIR
 
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
+_LOCK = threading.Lock()
 
 DEFAULTS = {
     "mode": "cloud",            # "cloud" (Silently Cloud kit token) or "self_hosted" (BYO Modal + Anthropic)
@@ -16,6 +18,10 @@ DEFAULTS = {
     "consent_at": "",
     "self_hosted_url": "",
     "self_hosted_tags": "",
+    "typer_enabled": True,
+    "typer_plain": False,
+    "pill_enabled": True,
+    "ptt_hotkey": "ralt",       # "ralt" | "ctrl_space" | "off"
 }
 
 
@@ -40,16 +46,19 @@ def load() -> dict:
 
 
 def save(updates: dict) -> dict:
-    cfg = load()
-    for k, v in updates.items():
-        if k in DEFAULTS:
-            cfg[k] = v.rstrip("/") if k == "cloud_url" and isinstance(v, str) else v
-    os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
-    tmp = CONFIG_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, indent=2)
-    os.replace(tmp, CONFIG_PATH)
-    return cfg
+    with _LOCK:
+        cfg = load()
+        for k, v in updates.items():
+            if k in DEFAULTS:
+                cfg[k] = v.rstrip("/") if k == "cloud_url" and isinstance(v, str) else v
+        os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
+        tmp = CONFIG_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2)
+        if os.name != "nt":
+            os.chmod(tmp, 0o600)
+        os.replace(tmp, CONFIG_PATH)
+        return cfg
 
 
 def active_endpoint(cfg: dict | None = None, url_override: str = "", token_override: str = "") -> tuple[str, str]:

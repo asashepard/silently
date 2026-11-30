@@ -2,6 +2,7 @@
 """Unified CLI for Silently.
 
     silently                Open the Setup Hub (or Live view if already configured)
+    silently desktop        Open the Silently desktop app (tray, floating pill, global typer)
     silently setup          Open the Setup / Enroll / Train web hub
     silently mic            Use the band as a normal wireless/USB microphone (no training needed)
     silently run            Run the live Silently UI (Cloud or Self-Hosted)
@@ -34,10 +35,13 @@ def _ensure_self_hosted_modal():
     if secret_name not in (sec_list.stdout + sec_list.stderr):
         api_key = key("ANTHROPIC_API_KEY")
         print(f"Creating Modal secret '{secret_name}' from ANTHROPIC_API_KEY...", flush=True)
-        subprocess.run(
+        res = subprocess.run(
             [sys.executable, "-m", "modal", "secret", "create", secret_name, f"ANTHROPIC_API_KEY={api_key}"],
-            check=True,
+            capture_output=True,
+            text=True,
         )
+        if res.returncode != 0:
+            raise RuntimeError(f"Failed to create Modal secret '{secret_name}' (exit code {res.returncode})")
 
 
 def cmd_train(argv: list[str]):
@@ -90,12 +94,57 @@ def cmd_train(argv: list[str]):
 
 
 def main():
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
     args = sys.argv[1:]
+    if args and args[0] == "--worker":
+        if len(args) < 2:
+            sys.exit("Missing worker module after --worker")
+        worker_log = os.environ.get("SILENTLY_WORKER_LOG", "").strip()
+        if worker_log:
+            try:
+                os.makedirs(os.path.dirname(worker_log), exist_ok=True)
+                log_f = open(worker_log, "a", encoding="utf-8", errors="replace", buffering=1)
+                sys.stdout = log_f
+                sys.stderr = log_f
+            except Exception:
+                pass
+        mod_name, rest = args[1], args[2:]
+        if mod_name == "silently.enroll.enroll":
+            from silently.enroll import enroll
+            sys.argv = [mod_name, *rest]
+            enroll.main()
+            return
+        if mod_name == "silently.demo.web":
+            from silently.demo import web
+            sys.argv = [mod_name, *rest]
+            web.main()
+            return
+        if mod_name == "silently.demo.runner":
+            from silently.demo import runner
+            sys.argv = [mod_name, *rest]
+            runner.main()
+            return
+        if mod_name == "silently.desktop.pill":
+            from silently.desktop import pill
+            sys.argv = [mod_name, *rest]
+            pill.main()
+            return
+        sys.exit(f"Unknown worker module: {mod_name}")
+
     if args and args[0] in ("-h", "--help", "help"):
         print(__doc__.strip())
         return
     cmd = args[0] if args and not args[0].startswith("-") else ""
     rest = args[1:] if cmd else args
+
+    if cmd in ("desktop", "app"):
+        from silently.desktop.shell import main as desktop_main
+        desktop_main(rest)
+        return
 
     if cmd == "" or cmd == "setup":
         ap = argparse.ArgumentParser(prog="silently setup", description="Open the local Silently Setup Hub.")
@@ -112,7 +161,8 @@ def main():
         rec_url, tok = config.active_endpoint(cfg)
         if cfg.get("mode") == "cloud" and rec_url and tok:
             from silently.demo import web
-            sys.argv = ["silently run", "--url", rec_url, "--token", tok, *rest]
+            os.environ["SILENTLY_TOKEN"] = tok
+            sys.argv = ["silently run", "--url", rec_url, *rest]
             web.main()
         else:
             from silently.demo import runner

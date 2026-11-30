@@ -209,7 +209,7 @@ class BleLink:
     byte stream from its notifications, write() sends a command. Finds the board by name and
     reconnects by itself if the link drops."""
 
-    def __init__(self, name="", timeout=25.0):
+    def __init__(self, name="", timeout=15.0):
         import asyncio
         self.name = name
         self.cmd_uuid = BLE_CMD
@@ -580,8 +580,10 @@ class Manifest:
         """Drop the row for this file (relative to the manifest, as add() wrote it)."""
         with open(self.path, encoding="utf-8") as f:
             lines = f.readlines()
-        with open(self.path, "w", encoding="utf-8") as f:
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             f.writelines(line for line in lines if line.split("\t")[1:2] != [file])
+        os.replace(tmp, self.path)
 
 
 def save_recording(board, a, b, folder, name):

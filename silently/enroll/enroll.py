@@ -48,6 +48,11 @@ from silently.enroll import signal_game as G
 from silently.keys import key
 from silently.paths import PROMPTS_DIR, RUNS_DIR, STATIC_DIR, TAKES_DIR
 
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
 RATE = murmur.RATE
 TAKES = TAKES_DIR
 MAX_S, POST_S = 12.0, 0.25  # murmur.py read's defaults: longest take kept, seconds kept after Next
@@ -190,9 +195,9 @@ class Continuous:
         self.f = open(path, "wb")
         self.f.write(self._header(0))
         self.pos = board.now()
-        json.dump({"started_at": time.strftime("%Y-%m-%d %H:%M:%S"), "start_sample": self.pos, "rate": RATE,
-                   "note": "takes' recorded_at times line up with started_at + sample / rate"},
-                  open(path[:-4] + ".json", "w"), indent=1)
+        with open(path[:-4] + ".json", "w", encoding="utf-8") as jf:
+            json.dump({"started_at": time.strftime("%Y-%m-%d %H:%M:%S"), "start_sample": self.pos, "rate": RATE,
+                       "note": "takes' recorded_at times line up with started_at + sample / rate"}, jf, indent=1)
         self.running = True
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
@@ -268,13 +273,28 @@ class Session:
         return f"{self.name}-{ {'record': 'open', 'extra': 'extra', 'shape': 'practice'}.get(step or self.step, step or self.step)}"
 
     def done_prompts(self, step):
-        with open(self.manifest.path, encoding="utf-8") as f:
-            return {r["prompt"] for r in csv.DictReader(f, delimiter="\t") if r["label"] == self.label(step)}
+        try:
+            st = os.stat(self.manifest.path)
+            sig = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return set()
+        if getattr(self, "_manifest_sig", None) != sig:
+            by_label: dict[str, set[str]] = {}
+            with open(self.manifest.path, encoding="utf-8") as f:
+                for r in csv.DictReader(f, delimiter="\t"):
+                    by_label.setdefault(r["label"], set()).add(r["prompt"])
+            self._manifest_sig = sig
+            self._done_by_label = by_label
+        return set(self._done_by_label.get(self.label(step), ()))
 
     def save_state(self):
-        json.dump({"step": self.step, "check": self.check, "voice": self.asr["voice"], "whisper": self.asr["whisper"],
-                   "shape": self.shape_hist, "breaks_done": sorted(self.breaks_done), "recent": self.recent[-200:]},
-                  open(self.state_path, "w", encoding="utf-8"), indent=1)
+        os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
+        tmp = self.state_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"step": self.step, "check": self.check, "voice": self.asr["voice"], "whisper": self.asr["whisper"],
+                       "shape": self.shape_hist, "breaks_done": sorted(self.breaks_done), "recent": self.recent[-200:]},
+                      f, indent=1)
+        os.replace(tmp, self.state_path)
 
     # ------------------------------------------------------------ steps
     def _enter(self, step, keep=False):
@@ -484,27 +504,79 @@ def load_page() -> str:
 
 
 def serve(sess, port, browser):
+    allowed_hosts: set[str] = set()
+    allowed_origins: set[str] = set()
+
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
 
-        def reply(self, body, kind="application/json"):
+        def reply(self, body, kind="application/json", code=200):
             data = body.encode()
-            self.send_response(200)
+            self.send_response(code)
             self.send_header("Content-Type", kind + "; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
 
+        def _drain_small_body(self):
+            if self.command == "POST":
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    n = 0
+                if 0 < n <= 65536:
+                    try:
+                        self.rfile.read(n)
+                    except Exception:
+                        pass
+
+        def _check_local(self, require_json: bool = False) -> bool:
+            host = (self.headers.get("Host") or "").strip().lower()
+            if host not in allowed_hosts:
+                self._drain_small_body()
+                self.reply(json.dumps({"error": "Forbidden host"}), code=403)
+                return False
+            origin = (self.headers.get("Origin") or "").strip().lower()
+            if origin and origin not in allowed_origins:
+                self._drain_small_body()
+                self.reply(json.dumps({"error": "Forbidden origin"}), code=403)
+                return False
+            sec_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            if sec_site:
+                sec_mode = (self.headers.get("Sec-Fetch-Mode") or "").strip().lower()
+                path = self.path.split("?")[0]
+                is_page_nav = self.command == "GET" and path == "/" and sec_mode == "navigate"
+                allowed_sites = ("none", "same-origin", "same-site") if is_page_nav else ("none", "same-origin")
+                if sec_site not in allowed_sites:
+                    self._drain_small_body()
+                    self.reply(json.dumps({"error": "Cross-site request blocked"}), code=403)
+                    return False
+            if require_json:
+                ct = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                if not ct.startswith("application/json"):
+                    self._drain_small_body()
+                    self.reply(json.dumps({"error": "Content-Type must be application/json"}), code=415)
+                    return False
+            return True
+
         def do_GET(self):
+            if not self._check_local(require_json=False):
+                return
             if self.path.split("?")[0] == "/":
                 self.reply(load_page(), "text/html")
             else:
                 self.reply(json.dumps(sess.status()))
 
         def do_POST(self):
+            if not self._check_local(require_json=True):
+                return
             path, _, q = self.path.partition("?")
+            if path == "/shutdown":
+                threading.Thread(target=srv.shutdown, daemon=True).start()
+                self.reply(json.dumps({"ok": True}))
+                return
             try:
                 sess.error = ""
                 if path == "/next":
@@ -528,7 +600,10 @@ def serve(sess, port, browser):
             self.reply(json.dumps(sess.status()))
 
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)
-    url = f"http://127.0.0.1:{port}/"
+    actual_port = srv.server_port
+    allowed_hosts.update({f"127.0.0.1:{actual_port}", f"localhost:{actual_port}"})
+    allowed_origins.update({f"http://127.0.0.1:{actual_port}", f"http://localhost:{actual_port}"})
+    url = f"http://127.0.0.1:{actual_port}/"
     print(f"{sess.name}'s session: {url}  (Ctrl+C to stop; run the same command to resume)", flush=True)
     if browser:
         webbrowser.open(url)
@@ -536,6 +611,8 @@ def serve(sess, port, browser):
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        srv.server_close()
 
 
 def main():
@@ -558,7 +635,8 @@ def main():
     try:
         serve(sess, a.port, not a.no_browser)
     finally:
-        sess.save_state()
+        with sess.lock:
+            sess.save_state()
         sess.tape.close()
         sess.board.close()
         print(f"Saved. {sess.name}: {len(sess.done_prompts('record'))} of 1000 recorded.")

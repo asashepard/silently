@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Silently">
 <meta name="theme-color" content="#000">
-<title>Silently</title>
+<title>Silently · Live</title>
 <style>
   :root { --bg: #fbfaf7; --fg: #1d1d1b; --mute: #8a877f; --line: #e6e3dc; --accent: #2f6f5e; --warn: #b5562b; }
   @media (prefers-color-scheme: dark) {
@@ -26,6 +26,15 @@
   .dot.listening { background: var(--accent); animation: pulse 1s infinite; }
   .dot.reading { background: var(--warn); animation: pulse .6s infinite; }
   .dot.ready { background: var(--accent); }
+  .dot.err { background: var(--warn); }
+  #state.err { color: var(--warn); font-weight: 500; }
+  #err-banner { display: none; align-items: center; justify-content: space-between; gap: 12px;
+                margin: 10px auto 0; max-width: 720px; width: calc(100% - 32px); padding: 10px 14px;
+                border-radius: 10px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
+                background: color-mix(in srgb, var(--warn) 10%, var(--bg)); color: var(--fg); font-size: 14px; }
+  #err-banner.show { display: flex; }
+  #err-close { flex: none; background: none; border: 0; color: var(--mute); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+  #err-close:hover { color: var(--fg); }
   @keyframes pulse { 50% { opacity: .3; } }
   /* the voice level: top center, both modes */
   .level { width: min(420px, 60vw); height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; }
@@ -58,12 +67,12 @@
   #current .line.partial { color: var(--mute); animation: none; }
   .line.unsure .meta { color: var(--warn); }
   .meta { display: block; font-size: 13px; letter-spacing: 0; color: var(--mute); margin-top: 8px; }
-  #empty { color: var(--mute); font-size: clamp(22px, 3vw, 30px); }
+  #empty { color: var(--mute); font-size: clamp(18px, 2.2vw, 24px); line-height: 1.5; max-width: 34ch; margin: 0 auto; }
   #note { flex: none; margin: 0 auto; max-width: 900px; padding: 10px 18px; border: 1px solid var(--line);
           border-radius: 12px; color: var(--mute); font-size: clamp(15px, 1.6vw, 19px); text-align: center; }
   #note:empty { display: none; }
   /* normal mode (the default): only the words and the level */
-  body:not(.verbose) #state, body:not(.verbose) #cost { visibility: hidden; }
+  body:not(.verbose):not(.desktop) #state, body:not(.verbose) #cost { visibility: hidden; }
   body:not(.verbose) .meta { display: none; }
   /* phones: controls and level stacked, words sized to the narrow screen */
   @media (max-width: 640px) {
@@ -121,10 +130,14 @@
   body.stage #timer { display: block; }
   #timer.low { color: var(--warn); }
   /* tabs: Live (the words), Typing test (/typing), Listen (the words spoken in the earbuds, not shown) */
-  #tabs { flex: none; display: flex; justify-content: center; gap: 4px; padding: 12px 16px 0; }
+  #tabs { flex: none; display: flex; justify-content: center; align-items: center; gap: 4px; padding: 12px 16px 0; }
   #tabs a { color: var(--mute); text-decoration: none; font-size: 13px; padding: 5px 13px; border-radius: 999px;
             border: 1px solid transparent; -webkit-tap-highlight-color: transparent; }
+  #tabs a:hover { color: var(--fg); }
   #tabs a.on { color: var(--fg); border-color: var(--line); }
+  #tabs a.tab-setup { color: var(--mute); border-color: var(--line); transition: color 140ms ease, border-color 140ms ease; }
+  #tabs a.tab-setup:hover { color: var(--fg); border-color: var(--mute); }
+  #tabs .tab-sep { width: 1px; height: 14px; background: var(--line); margin: 0 4px; flex: none; }
   body.stage #tabs { position: fixed; top: calc(6px + max(6px, env(safe-area-inset-top))); left: 0; right: 0; z-index: 2;
                      padding: 0; pointer-events: none; }
   body.stage #tabs a { pointer-events: auto; font-size: 14px; padding: 6px 14px; }
@@ -166,6 +179,7 @@
   <div class="level"><i id="lvl"></i></div>
   <div id="cost">–</div>
 </header>
+<div id="err-banner" role="alert"><span id="err-text"></span><button type="button" id="err-close" aria-label="Dismiss error">&times;</button></div>
 <p id="note"></p>
 <div id="current"></div>
 <div id="past"></div>
@@ -182,22 +196,63 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 // ?view=verbose: timings, "unsure" / "checked" marks, "didn't catch that", errors and cost (web.py --verbose).
 // Normal: the sentences only, as they settle.
-const VIEW = new URLSearchParams(location.search).get("view");
+const _qs = new URLSearchParams(location.search);
+if (_qs.get("desktop") === "1") {
+  try { sessionStorage.setItem("silently_desktop", "1"); } catch {}
+}
+const _rawSetupPort = _qs.get("setup_port");
+if (_rawSetupPort && /^\d+$/.test(_rawSetupPort)) {
+  try { sessionStorage.setItem("silently_setup_port", _rawSetupPort); } catch {}
+}
+const DESKTOP = _qs.get("desktop") === "1" || (() => { try { return sessionStorage.getItem("silently_desktop") === "1"; } catch { return false; } })();
+function setupPortParam() {
+  let port = _qs.get("setup_port");
+  if (!port || !/^\d+$/.test(port)) {
+    try { port = sessionStorage.getItem("silently_setup_port") || ""; } catch { port = ""; }
+  }
+  return (port && /^\d+$/.test(port)) ? port : "8780";
+}
+function setupHubUrl() {
+  const port = setupPortParam();
+  return `http://127.0.0.1:${port}/${DESKTOP ? "?desktop=1" : ""}`;
+}
+const VIEW = _qs.get("view");
 const VERBOSE = VIEW === "verbose", STAGE = VIEW === "stage";  // stage: big words for a room (the CSS above)
 document.body.classList.toggle("verbose", VERBOSE);
 document.body.classList.toggle("stage", STAGE);
-const LISTEN = new URLSearchParams(location.search).get("tab") === "listen";
+document.body.classList.toggle("desktop", DESKTOP);
+const LISTEN = _qs.get("tab") === "listen";
 document.body.classList.toggle("listen", LISTEN);
 {
-  const v = VIEW ? `view=${encodeURIComponent(VIEW)}` : "";
-  const href = {live: "/" + (v ? "?" + v : ""), typing: "/typing" + (v ? "?" + v : ""),
-                listen: "/?" + (v ? v + "&" : "") + "tab=listen"};
-  for (const a of document.querySelectorAll("#tabs a")) {
+  const base = [];
+  if (VIEW) base.push(`view=${encodeURIComponent(VIEW)}`);
+  if (DESKTOP) base.push("desktop=1");
+  const sp = _qs.get("setup_port") || (() => { try { return sessionStorage.getItem("silently_setup_port") || ""; } catch { return ""; } })();
+  if (sp && /^\d+$/.test(sp)) base.push(`setup_port=${encodeURIComponent(sp)}`);
+  const q = (extra) => {
+    const all = extra ? [...base, extra] : base;
+    return all.length ? "?" + all.join("&") : "";
+  };
+  const href = {live: "/" + q(), typing: "/typing" + q(), listen: "/" + q("tab=listen")};
+  for (const a of document.querySelectorAll("#tabs a[data-tab]")) {
     a.href = href[a.dataset.tab];
     a.classList.toggle("on", a.dataset.tab === (LISTEN ? "listen" : "live"));
   }
+  if (DESKTOP && !STAGE) {
+    const back = document.createElement("a");
+    back.href = setupHubUrl();
+    back.className = "tab-setup";
+    back.textContent = "← Setup";
+    const sep = document.createElement("span");
+    sep.className = "tab-sep";
+    sep.setAttribute("aria-hidden", "true");
+    $("tabs").prepend(back, sep);
+  }
 }
-const EMPTY = "";  // nothing until the first sentence
+const EMPTY = (DESKTOP && !STAGE)
+  ? '<p id="empty">Silently is ready. Speak silently or switch to another app: words will appear here and type into your active window.</p>'
+  : "";
+$("current").innerHTML = EMPTY;
 
 function fit() {  // stage: the newest sentence at the largest size that fits its box (whole words, no scrolling)
   if (!STAGE) return;
@@ -225,6 +280,7 @@ const MISSED_MS = 2000;
 
 function state(kind, text) {
   $("dot").className = "dot " + kind;
+  $("state").classList.toggle("err", kind === "err");
   $("what").textContent = text;
   document.body.classList.toggle("reading", kind === "reading");
   clearInterval(timer);
@@ -232,6 +288,19 @@ function state(kind, text) {
     timer = setInterval(() => { $("what").textContent = `reading… ${((Date.now() - sentAt) / 1000).toFixed(0)} s`; }, 250);
   }
 }
+const readyText = () => DESKTOP ? (running ? "ready · speak or switch apps" : "paused · hold hotkey or click") : "listening for you";
+function showError(msg) {
+  const b = $("err-banner");
+  if (!msg) {
+    b.classList.remove("show");
+    $("err-text").textContent = "";
+    return;
+  }
+  $("err-text").textContent = msg;
+  b.classList.add("show");
+  state("err", msg);
+}
+$("err-close").onclick = () => showError("");
 
 const shown = {};  // line id -> its element, so Claude's settled answer can update it
 
@@ -254,6 +323,7 @@ function endPartial(restore) {  // restore: no answer is coming, so the last sen
   partialEl.remove();
   partialEl = null;
   if (restore && partialPrev && partialPrev.parentElement === $("past")) $("current").append(partialPrev);
+  else if (restore && !$("current").firstElementChild && !$("past").firstElementChild && EMPTY) $("current").innerHTML = EMPTY;
   partialPrev = null;
 }
 
@@ -437,35 +507,41 @@ function handle(ev) {
   if (LISTEN) listenEvent(ev);
   switch (ev.type) {
     case "history": rebuild(ev.lines); break;
-    case "quitting": ws = null; rebuild([]); $("current").innerHTML = '<p id="empty">Demo stopped.</p>'; toLauncher(); break;
+    case "quitting":
+      ws = null; rebuild([]);
+      if (DESKTOP) { location.replace(setupHubUrl()); break; }
+      $("current").innerHTML = '<p id="empty">Demo stopped.</p>'; toLauncher(); break;
     case "cleared": rebuild([]); break;
     case "hello":
       $("note").textContent = ev.note || "";
       // (no conversation running: start one, hands-free unless someone pressed Pause)
       if (!ev.running) ws?.send(JSON.stringify({type: "start", handsfree: !ev.paused, partner: false}));
-      else { state("ready", "listening for you"); setRunning(ev.handsfree); }
+      else { setRunning(ev.handsfree); state("ready", readyText()); }
       break;
-    case "started": state("ready", "listening for you"); break;
-    case "handsfree": setRunning(ev.on); break;
+    case "started": showError(""); state("ready", readyText()); break;
+    case "handsfree": setRunning(ev.on); if (DESKTOP) state("ready", readyText()); break;
     case "ended": state("", "stopped"); setRunning(false); break;
     case "level": $("lvl").style.width = Math.max(0, Math.min(100, ev.above * 5)) + "%"; break;
     case "listening": listenAt = Date.now(); state("listening", "hearing you…"); break;
     case "sent": sentAt = Date.now(); lastLen = listenAt ? sentAt - listenAt : 0; listenAt = 0; state("reading", "reading…"); break;
-    case "heard": add(`<span class="t">${esc(ev.text)}</span>` + took(), "", ev.id); state("ready", "listening for you"); break;
+    case "heard": showError(""); add(`<span class="t">${esc(ev.text)}</span>` + took(), "", ev.id); state("ready", readyText()); break;
     case "say_again":  // the confidence model is unsure (it was trained on read sentences): shown anyway, marked in verbose
       if (VERBOSE) add(`<span class="t">${esc(ev.text || "–")}</span>` + took().replace("</span>", " · unsure</span>"), "unsure", ev.id);
       else if (ev.text) add(`<span class="t">${esc(ev.text)}</span>`, "", ev.id);
       else endPartial(true);
-      state("ready", "listening for you"); break;
+      state("ready", readyText()); break;
     case "revised": revise(ev); break;
     case "band": corner.band = `band ${ev.battery}%`; corner.low = ev.battery < 20; showCorner(); break;
     case "partial": partial(ev.text); break;
     case "no_words":
       endPartial(!(VERBOSE && lastLen >= MISSED_MS));
       if (VERBOSE && lastLen >= MISSED_MS) add("didn’t catch that – say it again?" + took(), "again");
-      lastLen = 0; state("ready", "listening for you"); break;
-    case "dropped": case "nothing_heard": endPartial(true); state("ready", "listening for you"); break;
-    case "error": if (VERBOSE) add(esc(ev.text), "again"); else console.warn(ev.text); break;
+      lastLen = 0; state("ready", readyText()); break;
+    case "dropped": case "nothing_heard": endPartial(true); state("ready", readyText()); break;
+    case "error":
+      showError(ev.text || "Recognition error");
+      if (VERBOSE) add(esc(ev.text), "again");
+      break;
     case "cost": {
       const gpu = ev.starting ? "GPU starting…" : ev.warm_seconds > 0 ? `GPU warm ${clock(ev.warm_seconds)} more` : "GPU off";
       $("cost").innerHTML = `<b>${money(ev.total)}</b> so far · GPU ${money(ev.gpu)} · Claude ${money(ev.claude)}<br>${gpu}`;

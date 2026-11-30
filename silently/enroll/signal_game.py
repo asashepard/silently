@@ -856,6 +856,8 @@ class Game:
 
 def serve(game, port, open_browser=True):
     page = os.path.join(STATIC_DIR, "signal_game.html")  # read on every load, so edits show on refresh
+    allowed_hosts: set[str] = set()
+    allowed_origins: set[str] = set()
 
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"  # keep-alive: the page asks for the state ten times a second
@@ -863,16 +865,53 @@ def serve(game, port, open_browser=True):
         def log_message(self, *a):
             pass
 
-        def _r(self, body, kind):
+        def _r(self, body, kind, code=200):
             d = body.encode()
-            self.send_response(200)
+            self.send_response(code)
             self.send_header("Content-Type", kind + "; charset=utf-8")
             self.send_header("Content-Length", str(len(d)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(d)
 
+        def _drain_small_body(self):
+            if self.command == "POST":
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    n = 0
+                if 0 < n <= 65536:
+                    try:
+                        self.rfile.read(n)
+                    except Exception:
+                        pass
+
+        def _check_local(self) -> bool:
+            host = (self.headers.get("Host") or "").strip().lower()
+            if host not in allowed_hosts:
+                self._drain_small_body()
+                self._r(json.dumps({"error": "Forbidden host"}), "application/json", code=403)
+                return False
+            origin = (self.headers.get("Origin") or "").strip().lower()
+            if origin and origin not in allowed_origins:
+                self._drain_small_body()
+                self._r(json.dumps({"error": "Forbidden origin"}), "application/json", code=403)
+                return False
+            sec_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            if sec_site:
+                sec_mode = (self.headers.get("Sec-Fetch-Mode") or "").strip().lower()
+                path = self.path.split("?")[0]
+                is_page_nav = self.command == "GET" and path == "/" and sec_mode == "navigate"
+                allowed_sites = ("none", "same-origin", "same-site") if is_page_nav else ("none", "same-origin")
+                if sec_site not in allowed_sites:
+                    self._drain_small_body()
+                    self._r(json.dumps({"error": "Cross-site request blocked"}), "application/json", code=403)
+                    return False
+            return True
+
         def do_GET(self):
+            if not self._check_local():
+                return
             if self.path == "/state":
                 try:
                     st = game.state()
@@ -884,6 +923,8 @@ def serve(game, port, open_browser=True):
                 self._r(open(page, encoding="utf-8").read(), "text/html")
 
         def do_POST(self):
+            if not self._check_local():
+                return
             k = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode().strip()
             try:
                 game.key(k)
@@ -892,10 +933,13 @@ def serve(game, port, open_browser=True):
             self._r("{}", "application/json")
 
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+    actual_port = srv.server_port
+    allowed_hosts.update({f"127.0.0.1:{actual_port}", f"localhost:{actual_port}"})
+    allowed_origins.update({f"http://127.0.0.1:{actual_port}", f"http://localhost:{actual_port}"})
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     if open_browser:
-        webbrowser.open(f"http://127.0.0.1:{port}/")
+        webbrowser.open(f"http://127.0.0.1:{actual_port}/")
     return srv
 
 

@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 from silently.paths import RUNS_DIR
 
@@ -99,7 +100,48 @@ class Launcher:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def _drain_small_body(self):
+                if self.command == "POST":
+                    try:
+                        n = int(self.headers.get("Content-Length") or 0)
+                    except ValueError:
+                        n = 0
+                    if 0 < n <= 65536:
+                        try:
+                            self.rfile.read(n)
+                        except Exception:
+                            pass
+
+            def _check_origin(self) -> bool:
+                sec_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+                if sec_site == "cross-site":
+                    self._drain_small_body()
+                    self.send(403, b'{"error":"Cross-site request blocked"}', "application/json")
+                    return False
+                if self.command == "POST" and sec_site and sec_site not in ("same-origin", "none"):
+                    self._drain_small_body()
+                    self.send(403, b'{"error":"Cross-site request blocked"}', "application/json")
+                    return False
+                host = (self.headers.get("Host") or "").strip().lower()
+                fwd_host = (self.headers.get("X-Forwarded-Host") or "").strip().lower()
+                local_hosts = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+                valid_host = host in local_hosts or host.endswith(".ts.net") or fwd_host.endswith(".ts.net")
+                if not valid_host:
+                    self._drain_small_body()
+                    self.send(403, b'{"error":"Forbidden host"}', "application/json")
+                    return False
+                origin = (self.headers.get("Origin") or "").strip().lower()
+                if origin:
+                    o_host = urlsplit(origin).netloc
+                    if not o_host or o_host not in (local_hosts | {host, fwd_host}):
+                        self._drain_small_body()
+                        self.send(403, b'{"error":"Forbidden origin"}', "application/json")
+                        return False
+                return True
+
             def do_GET(self):
+                if not self._check_origin():
+                    return
                 if self.path.startswith("/launcher/status"):
                     st = "starting" if me.start.is_set() else "idle"
                     self.send(200, json.dumps({"state": st, "last": me.last}).encode(), "application/json")
@@ -109,6 +151,8 @@ class Launcher:
                     self.send(200, PAGE.encode(), "text/html; charset=utf-8")
 
             def do_POST(self):
+                if not self._check_origin():
+                    return
                 if self.path.startswith("/launcher/start"):
                     me.start.set()
                     self.send(200, b'{"ok":true}', "application/json")

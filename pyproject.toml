@@ -20,6 +20,13 @@ dependencies = [
     "websockets>=14.0",
 ]
 
+[project.optional-dependencies]
+desktop = [
+    "pillow>=10.0.0",
+    "pystray>=0.19.5",
+    "pywebview>=5.0",
+]
+
 [project.scripts]
 silently = "silently.cli:main"
 silently-board = "silently.board:main"
@@ -30,6 +37,9 @@ silently-typer = "silently.demo.typer:main"
 silently-enroll = "silently.enroll.enroll:main"
 silently-game = "silently.enroll.signal_game:main"
 silently-memory = "silently.demo.memory:main"
+
+[project.gui-scripts]
+silently-desktop = "silently.desktop.shell:main"
 
 [tool.setuptools.packages.find]
 include = ["silently*"]
