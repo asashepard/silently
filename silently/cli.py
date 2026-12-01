@@ -49,12 +49,10 @@ def cmd_train(argv: list[str]):
     from silently.paths import PACKAGE_DIR, RUNS_DIR
     from silently.train import speaker_data
 
-    ap = argparse.ArgumentParser(prog="silently train", description="Pack and train a personal speech model in one command.")
+    ap = argparse.ArgumentParser(prog="silently train", description="Pack and train a personal 8-model speech ensemble in one command.")
     ap.add_argument("speaker", help="speaker name used during enrollment (e.g. alex)")
-    ap.add_argument("--recipe", choices=("fast", "default"), default="fast",
-                    help="fast: 3 models (~15 min on Modal); default: 8 models (best accuracy)")
     ap.add_argument("--consent", action="store_true",
-                    help="consent to uploading scripted enrollment audio to Silently Cloud")
+                    help="allow Sediment Labs to keep your scripted enrollment audio to improve multi-speaker models")
     ap.add_argument("--self-hosted", action="store_true",
                     help="force training on your own Modal account even if Silently Cloud is configured")
     a = ap.parse_args(argv)
@@ -68,24 +66,24 @@ def cmd_train(argv: list[str]):
     if use_cloud:
         consent = a.consent or bool(cfg.get("consent_enrollment"))
         if consent:
-            print("[2/4] Uploading consented enrollment dataset (+$5 at 500 takes, +$10 at 1,000) & starting Cloud training...", flush=True)
+            print("[2/4] Uploading consented enrollment dataset & starting Cloud 8-model training...", flush=True)
         else:
-            print("[2/4] Uploading enrollment dataset for private Cloud training (deleted after training; pass --consent to earn $5/$10 credit)...", flush=True)
-        res = cloud_upload_enrollment(cfg["cloud_url"], cfg["cloud_token"], a.speaker, npz_path, consent=consent, recipe=a.recipe)
+            print("[2/4] Uploading enrollment dataset for private Cloud 8-model training (audio deleted after training)...", flush=True)
+        res = cloud_upload_enrollment(cfg["cloud_url"], cfg["cloud_token"], a.speaker, npz_path, consent=consent)
         print("Training queued on Silently Cloud:", res)
         print("Check progress anytime in `silently` (Setup Hub) or https://silently.sh/dashboard. Once ready, run `silently run`.")
         return
 
     _ensure_self_hosted_modal()
-    spec = os.path.join(PACKAGE_DIR, "train", "specs", "fast_ensemble.txt" if a.recipe == "fast" else "default_ensemble.txt")
+    spec = os.path.join(PACKAGE_DIR, "train", "specs", "default_ensemble.txt")
     mt = os.path.join(PACKAGE_DIR, "train", "modal_train.py")
     prefix = f"{a.speaker}-"
-    base_tags = ["v3", "v2", "ctc"] if a.recipe == "fast" else ["v3", "v2", "ctc", "v3s1", "v2s1", "ctcs1", "v3aug", "v2s2"]
+    base_tags = ["v3", "v2", "ctc", "v3s1", "v2s1", "ctcs1", "v3aug", "v2s2"]
     tags = ",".join(f"{prefix}{t}" for t in base_tags)
 
     print("[2/4] Uploading dataset to your Modal account...", flush=True)
     subprocess.run([sys.executable, "-m", "modal", "run", f"{mt}::upload", "--name", a.speaker], check=True)
-    print(f"[3/4] Training {len(base_tags)} models in parallel on Modal GPUs ({a.recipe} recipe)...", flush=True)
+    print(f"[3/4] Training {len(base_tags)} models in parallel on Modal GPUs...", flush=True)
     subprocess.run([sys.executable, "-m", "modal", "run", f"{mt}::runs", "--data", a.speaker, "--spec", spec, "--prefix", prefix], check=True)
     print(f"[4/4] Publishing & activating your model ({tags})...", flush=True)
     subprocess.run([sys.executable, "-m", "modal", "run", f"{mt}::publish", "--tags", tags], check=True)

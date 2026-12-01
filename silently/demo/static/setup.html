@@ -962,9 +962,9 @@
           </div>
           <div class="milestones">
             <span id="ms-0">0</span>
-            <span id="ms-250">250 starter</span>
-            <span id="ms-500">500 (+$5 credit)</span>
-            <span id="ms-1000">1,000 (+$10 credit)</span>
+            <span id="ms-250">250</span>
+            <span id="ms-500">500</span>
+            <span id="ms-1000">1,000 sentences</span>
           </div>
         </div>
         <div class="actions">
@@ -976,17 +976,13 @@
       <section class="card" id="card-train">
         <span class="step-num">02 · Train your model</span>
         <h2>Build your personal speech model</h2>
-        <p class="desc">Packs your local recordings and trains your personal ensemble on GPUs.</p>
-        <div class="seg" role="group" aria-label="Training recipe">
-          <button type="button" class="active" id="rec-fast" onclick="setRecipe('fast')">Fast (3 models)</button>
-          <button type="button" id="rec-default" onclick="setRecipe('default')">Full (8 models, best)</button>
-        </div>
+        <p class="desc">Packs your local recordings and trains your personal 8-model ensemble on GPUs.</p>
         <label class="consent-opt" id="consent-box">
           <input type="checkbox" id="consent_enrollment">
           <span>
-            <strong>Optional: earn +$5 credit at 500 sentences (+$10 total at 1,000) once training finishes.</strong>
+            <strong>Optional: help improve Silently for everyone.</strong>
             Allow Sediment Labs, Inc. to keep your scripted enrollment recordings to improve multi-speaker models.
-            Leave unchecked for private training (uploaded audio is deleted right after training; no bonus credit).
+            Leave unchecked for private training (uploaded audio is deleted right after training).
           </span>
         </label>
         <div class="actions">
@@ -1143,7 +1139,6 @@ let isDesktop = _qs.get("desktop") === "1" || (() => {
 let isFrozen = false;
 let setupPort = location.port || "8780";
 let currentMode = "cloud";
-let currentRecipe = "fast";
 let currentSpeaker = "";
 let defaultCloudUrl = "";
 let lastState = null;
@@ -1469,12 +1464,6 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-function setRecipe(r) {
-  currentRecipe = r;
-  $("rec-fast").classList.toggle("active", r === "fast");
-  $("rec-default").classList.toggle("active", r === "default");
-}
-
 function isAuthError(errOrObj) {
   if (!errOrObj) return false;
   if (errOrObj.status === 401 || errOrObj.status === 403) return true;
@@ -1586,7 +1575,6 @@ function renderAccount(cs) {
     $("steps-flow").classList.remove("hidden");
     if (cs && !cs.error) {
       const rem = Number(cs.remaining_usd ?? 0).toFixed(2);
-      const bonus = Number(cs.data_bonus_usd ?? 0).toFixed(0);
       const cap = Number(cs.daily_cap_usd ?? 5).toFixed(0);
       $("acct-label").textContent = "Compute credit remaining";
       $("acct-balance").textContent = `$${rem}`;
@@ -1597,7 +1585,6 @@ function renderAccount(cs) {
       for (const [lbl, val] of [
         ["Speaker ", String(cs.speaker_id || "")],
         ["Daily cap ", `$${cap}/day`],
-        ["Data bonus ", `$${bonus} / $10`],
       ]) {
         const sp = document.createElement("span");
         sp.appendChild(document.createTextNode(lbl));
@@ -1635,7 +1622,6 @@ function renderAccount(cs) {
   $("btn-signin-cancel").classList.add("hidden");
 
   const rem = Number(cs.remaining_usd ?? 0).toFixed(2);
-  const bonus = Number(cs.data_bonus_usd ?? 0).toFixed(0);
   const cap = Number(cs.daily_cap_usd ?? 5).toFixed(0);
   const ts = cs.training_status || cs.status || "not_started";
   const ready = cs.ready ? "Model ready" : (ts === "not_started" ? "Not trained yet" : ts);
@@ -1649,7 +1635,6 @@ function renderAccount(cs) {
   for (const [lbl, val] of [
     ["Speaker ", String(cs.speaker_id || "")],
     ["Daily cap ", `$${cap}/day`],
-    ["Data bonus ", `$${bonus} / $10`],
   ]) {
     const sp = document.createElement("span");
     sp.appendChild(document.createTextNode(lbl));
@@ -1996,7 +1981,6 @@ async function startTrain() {
     await api("/api/train", {
       speaker: name,
       consent: $("consent_enrollment").checked,
-      recipe: currentRecipe,
     });
     pollTrain();
   } catch (e) {

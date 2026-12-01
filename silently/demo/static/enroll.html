@@ -207,7 +207,7 @@ function render() {
   $("brk").style.display = s.break_due ? "flex" : "none";
   if (s.break_due) {
     const milestoneNote = (DESKTOP && step === "record" && s.n === 500)
-      ? "<strong>500 milestone reached (+$5 credit eligible once trained).</strong><br>"
+      ? "<strong>Halfway there (500 of 1,000).</strong><br>"
       : "";
     $("brktext").innerHTML = `${milestoneNote}${s.n} done. Stand up, stretch, drink some water: about 3 minutes.<br>Before you start again: band snug, same spot.`;
   }
@@ -294,7 +294,7 @@ function render() {
         trainLabel = "250 starter milestone reached! Ready to train, or keep going to 500.";
       } else if (s.n === 500) {
         showTrain = true;
-        trainLabel = "500 milestone reached (+$5 bonus eligible). Ready to train, or keep going to 1,000.";
+        trainLabel = "500 of 1,000 recorded. Keep going to 1,000 for best accuracy, or train now.";
       } else if (s.n > 250) {
         showTrain = true;
         subtleTrain = true;

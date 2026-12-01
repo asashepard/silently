@@ -268,7 +268,7 @@ def cloud_status(cloud_url: str, token: str, timeout: float = 15.0) -> dict:
 
 
 def cloud_upload_enrollment(cloud_url: str, token: str, speaker: str, npz_path: str,
-                            consent: bool, recipe: str = "fast", timeout: float = 300.0) -> dict:
+                            consent: bool, recipe: str = "default", timeout: float = 300.0) -> dict:
     """Upload a speaker's packed enrollment data-<speaker>.npz to Silently Cloud and trigger training."""
     with open(npz_path, "rb") as f:
         b64 = base64.b64encode(f.read()).decode("ascii")

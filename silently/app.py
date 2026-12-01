@@ -499,7 +499,7 @@ class HubState:
             self.train_lines.append(f"[{time.strftime('%H:%M:%S')}] {msg}")
             self.train_lines = self.train_lines[-200:]
 
-    def start_training(self, speaker: str, consent: bool, recipe: str):
+    def start_training(self, speaker: str, consent: bool, recipe: str = "default"):
         speaker = re.sub(r"[^a-z0-9]+", "", speaker.lower())
         n_open, _ = count_takes(speaker)
         if n_open == 0:
@@ -531,7 +531,7 @@ class HubState:
                         raise RuntimeError("Configure your Silently Cloud access code first.")
                     self.train_status = "uploading"
                     self.log("Uploading consented enrollment dataset to Silently Cloud..." if consent else "Uploading enrollment dataset for private training on Silently Cloud...")
-                    res = cloud_upload_enrollment(cfg["cloud_url"], cfg["cloud_token"], speaker, npz_path, consent=consent, recipe=recipe)
+                    res = cloud_upload_enrollment(cfg["cloud_url"], cfg["cloud_token"], speaker, npz_path, consent=consent)
                     self.log(f"Upload complete! Cloud training started: {json.dumps(res)}")
                     self.train_status = "training on cloud"
                     # Poll status briefly so user sees progress
@@ -544,10 +544,10 @@ class HubState:
                             self.train_status = "ready!" if st.get("ready") else f"cloud: {ts}"
                             break
                 else:
-                    spec = os.path.join(PACKAGE_DIR, "train", "specs", "fast_ensemble.txt" if recipe == "fast" else "default_ensemble.txt")
+                    spec = os.path.join(PACKAGE_DIR, "train", "specs", "default_ensemble.txt")
                     modal_train = os.path.join(PACKAGE_DIR, "train", "modal_train.py")
                     prefix = f"{speaker}-"
-                    base_tags = ["v3", "v2", "ctc"] if recipe == "fast" else ["v3", "v2", "ctc", "v3s1", "v2s1", "ctcs1", "v3aug", "v2s2"]
+                    base_tags = ["v3", "v2", "ctc", "v3s1", "v2s1", "ctcs1", "v3aug", "v2s2"]
                     tags = ",".join(f"{prefix}{t}" for t in base_tags)
                     self.train_status = "uploading to Modal"
                     for step_name, cmd in (

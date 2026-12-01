@@ -169,14 +169,14 @@ silently train alex           # 2. One command: packs audio, uploads, trains on 
 silently run                  # 3. Start typing with your mouth closed
 ```
 
-- **Quick first taste vs. best accuracy:** `silently train alex` defaults to `--recipe fast` (3 models, fast to train). Pass `--recipe default` for the full 8-model ensemble once you've recorded all 1,000 sentences.
+- **One proven 8-model ensemble:** `silently train alex` trains the full 8-model ensemble on your scripted recordings.
 - **Two ways to run:**
 
 | | **Silently Cloud** *(Optional Hosted)* | **Self-Hosted** *(100% DIY / BYO Modal)* |
 |---|---|---|
 | **Setup** | Enter the 6-character access code shown after checkout (or claim one at <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">silently.sh/dashboard</a>) | Log into your own <a href="https://modal.com" target="_blank" rel="noopener noreferrer">Modal</a> + Anthropic accounts (zero Silently servers involved) |
-| **Cost** | $5 starter credit included with band ($3 fast 3-model training, $7 full 8-model training; live dictation at Modal GPU + Claude cost + 25%, roughly $2 to $3/hr active); optional $5 to $200 top-ups | Modal includes **$30/mo free GPU credits** |
-| **Enrollment audio** | Optional opt-in: share scripted audio to earn **+$5 credit (500 verified sentences) or +$10 total (1,000 verified sentences)** after training completes, or leave unchecked to train privately and delete audio after training | Stays 100% inside your own Modal account |
+| **Cost** | $10 starter credit included with band (covers training your 8-model ensemble + first sessions); simple $10 or $50 top-ups if you keep using Cloud | Modal includes **$30/mo free GPU credits** |
+| **Enrollment audio** | Optional opt-in checkbox to help improve multi-speaker models, or leave unchecked for private training (audio deleted right after training) | Stays 100% inside your own Modal account |
 | **Live speech** | Processed in memory, never stored on our servers | Processed on your own Modal GPU |
 
 *(In Self-Hosted mode, `silently train` automatically opens Modal login and creates your `silently-anthropic` secret from `.env` if needed.)*
