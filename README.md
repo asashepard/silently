@@ -50,13 +50,13 @@ A throat-worn wearable and speech recognizer that turns near-silent, closed-mout
 <table>
 <tr>
 <td width="38%" valign="top">
-  <img src="assets/prototype.jpg" alt="Early Silently prototype on the workbench: Seeed XIAO nRF52840 Sense with sealed throat mic, 100 mAh LiPo battery, and black elastic neckband" width="100%">
+  <img src="assets/prototype.jpg" alt="Early Silently prototype on the workbench: Seeed XIAO nRF52840 Sense with sealed throat mic, 100 mAh LiPo battery, and black neckband" width="100%">
   <br>
-  <sub>Actual early prototype on the workbench (XIAO nRF52840 Sense, sealed mic tip, 100 mAh LiPo, elastic neckband).</sub>
+  <sub>Actual early prototype on the workbench (XIAO nRF52840 Sense, sealed mic tip, 100 mAh LiPo, neckband).</sub>
 </td>
 <td width="62%" valign="top">
 
-You wear a small sealed acoustic microphone on your throat (a **Seeed XIAO nRF52840 Sense** + 100 mAh LiPo on a soft elastic neckband, not EMG) that picks up the faint internal sound of closed-mouth speech. Works best in a quiet space (the current single-mic design still hears loud room noise).
+You wear a small sealed acoustic microphone on your throat (a **Seeed XIAO nRF52840 Sense** + 100 mAh LiPo on a soft neckband, not EMG) that picks up the faint internal sound of closed-mouth speech. Works best in a quiet space (the current single-mic design still hears loud room noise).
 
 1. **Stream over BLE or USB:** 16 kHz audio (IMA-ADPCM over 2 Mbps Bluetooth LE) + 833 Hz accelerometer.
 2. **Hands-free or push-to-talk:** Local VAD detects when a closed-mouth sentence starts and ends, ignoring voiced speech and bumps.
@@ -187,7 +187,7 @@ silently run                  # 3. Start typing with your mouth closed
 
 - **Board:** <a href="https://www.seeedstudio.com/Seeed-XIAO-BLE-Sense-nRF52840-p-5253.html" target="_blank" rel="noopener noreferrer">Seeed XIAO nRF52840 Sense</a> (onboard PDM microphone + LSM6DS3TR-C accelerometer)
 - **Battery:** 100 mAh LiPo soldered to `BAT+`/`BAT-` (the firmware drives `P0.14` LOW immediately on boot per Seeed's divider safety note and keeps charging at the safe 50 mA default)
-- **Acoustic seal:** Small silicone earbud tip sealed over the PDM mic port, mounted on a soft elastic neckband
+- **Acoustic seal:** Small silicone earbud tip sealed over the PDM mic port, mounted on a soft neckband
 - **Bluetooth LE:** Advertises as **`silently`** (service `73696c65-6e74-0001-8000-00805f9b34fb`)
 
 <details>
