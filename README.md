@@ -8,10 +8,10 @@
 
 ### Type by talking with your mouth closed.
 
-A throat-worn wearable and speech recognizer that turns near-silent, closed-mouth speech into text on **Mac and Windows**. Build the band and self-host 100% on your own accounts with nothing on our servers, or order an early hand-assembled band.
+A throat-worn wearable and speech recognizer that turns near-silent, closed-mouth speech into text on **Mac and Windows**. Build the band from off-the-shelf parts with no 3D printer, then run it locally, self-hosted on your own accounts, or on optional Silently Cloud.
 
 <p>
-  <a href="https://silently.sh" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/early%20band-%2449%20at%20silently.sh-2563eb?style=flat-square" alt="Early Band $49"></a>
+  <a href="#build-the-band"><img src="https://img.shields.io/badge/build%20guide-off--the--shelf%20DIY-2563eb?style=flat-square" alt="Build guide: off-the-shelf DIY"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-111111?style=flat-square" alt="Windows & macOS">
   <img src="https://img.shields.io/badge/hardware-XIAO%20nRF52840-00a86b?style=flat-square" alt="Seeed XIAO nRF52840 Sense">
@@ -21,7 +21,7 @@ A throat-worn wearable and speech recognizer that turns near-silent, closed-mout
 <p>
   <a href="https://silently.sh/#demo" target="_blank" rel="noopener noreferrer"><strong>Watch the 0:27 Demo</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://silently.sh" target="_blank" rel="noopener noreferrer"><strong>Get the $49 Band</strong></a>
+  <a href="#build-the-band"><strong>Build the Band</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#quick-start">Quick Start</a>
   &nbsp;&middot;&nbsp;
@@ -29,7 +29,7 @@ A throat-worn wearable and speech recognizer that turns near-silent, closed-mout
   &nbsp;&middot;&nbsp;
   <a href="#enroll--train-your-voice">Enroll &amp; Train</a>
   &nbsp;&middot;&nbsp;
-  <a href="#hardware--firmware">Hardware</a>
+  <a href="https://silently.sh" target="_blank" rel="noopener noreferrer">silently.sh</a>
 </p>
 
 <br>
@@ -63,7 +63,7 @@ You wear a small sealed acoustic microphone on your throat (a **Seeed XIAO nRF52
 3. **Speaker-adapted recognition:** A fast multi-model Whisper + Parakeet + LLM ensemble on Modal turns your speech into text in about 1 second after you pause (0.8 s in the demo, typically 1 to 2 s in daily use).
 4. **Type anywhere:** Words appear in the local Live UI, Typing Test, Listen earbud mode, or directly into any desktop app (Slack, Cursor, Notion, Monkeytype).
 
-**Zero lock-in:** You can build the band yourself and run everything 100% locally (wireless mic mode) or self-hosted on your own Modal and Anthropic accounts with nothing touching our servers or Silently Cloud.
+**Zero lock-in:** You can [build the band yourself](#build-the-band) and run everything 100% locally (wireless mic mode) or self-hosted on your own Modal and Anthropic accounts with nothing touching our servers or Silently Cloud.
 
 </td>
 </tr>
@@ -84,7 +84,7 @@ You wear a small sealed acoustic microphone on your throat (a **Seeed XIAO nRF52
 
 ### Option A: Desktop App (Silently Cloud, zero Python setup)
 
-Best for band owners and anyone using Silently Cloud. No terminal, virtual environment, or Python install required.
+No terminal, virtual environment, or Python install required. Works for wireless mic mode right away, or with Silently Cloud. (Need hardware first? See [Build the band](#build-the-band).)
 
 <p>
   <a href="https://github.com/asashepard/silently/releases/latest/download/Silently-macOS.dmg"><strong>Download for Mac (.dmg)</strong></a>
@@ -174,33 +174,151 @@ silently run                  # 3. Start typing with your mouth closed
 
 | | **Silently Cloud** *(Optional Hosted)* | **Self-Hosted** *(100% DIY / BYO Modal)* |
 |---|---|---|
-| **Setup** | Enter the 6-character access code shown after checkout (or claim one at <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">silently.sh/dashboard</a>) | Log into your own <a href="https://modal.com" target="_blank" rel="noopener noreferrer">Modal</a> + Anthropic accounts (zero Silently servers involved) |
-| **Cost** | $10 starter credit included with band (covers training your 8-model ensemble + first sessions); simple $10 or $50 top-ups if you keep using Cloud | Modal includes **$30/mo free GPU credits** |
+| **Setup** | Claim a free 6-character access code at <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">silently.sh/dashboard</a> | Log into your own <a href="https://modal.com" target="_blank" rel="noopener noreferrer">Modal</a> + Anthropic accounts (zero Silently servers involved) |
+| **Cost** | Pay-as-you-go prepaid compute top-ups ($10 or $50) on <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">silently.sh/dashboard</a> | Modal includes **$30/mo free GPU credits** |
 | **Enrollment audio** | Optional opt-in checkbox to help improve multi-speaker models, or leave unchecked for private training (audio deleted right after training) | Stays 100% inside your own Modal account |
 | **Live speech** | Processed in memory, never stored on our servers | Processed on your own Modal GPU |
 
-*(In Self-Hosted mode, `silently train` automatically opens Modal login and creates your `silently-anthropic` secret from `.env` if needed.)*
+*(In Self-Hosted mode, copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY=...` first if running directly from the CLI; `silently train` automatically opens Modal login and creates your `silently-anthropic` secret from `.env` if needed.)*
 
 ---
 
-## Hardware & firmware
+## Build the band
 
-- **Board:** <a href="https://www.seeedstudio.com/Seeed-XIAO-BLE-Sense-nRF52840-p-5253.html" target="_blank" rel="noopener noreferrer">Seeed XIAO nRF52840 Sense</a> (onboard PDM microphone + LSM6DS3TR-C accelerometer)
-- **Battery:** 100 mAh LiPo soldered to `BAT+`/`BAT-` (the firmware drives `P0.14` LOW immediately on boot per Seeed's divider safety note and keeps charging at the safe 50 mA default)
-- **Acoustic seal:** Small silicone earbud tip sealed over the PDM mic port, mounted on a soft neckband
-- **Bluetooth LE:** Advertises as **`silently`** (service `73696c65-6e74-0001-8000-00805f9b34fb`)
+Build a working Silently throat band on a workbench in about 30 to 45 minutes with basic soldering skills and **no 3D printer** (matching the workbench prototype in [assets/prototype.jpg](assets/prototype.jpg)).
 
-<details>
-<summary><strong>Compile &amp; flash firmware (arduino-cli)</strong></summary>
+### Parts & tools (Bill of Materials)
 
-Requires `arduino-cli` with the `Seeeduino:nrf52` (1.1.13) board package installed:
+| Item | Exact specification & notes |
+|---|---|
+| **Microcontroller + Mic + IMU** | <a href="https://www.seeedstudio.com/Seeed-XIAO-BLE-Sense-nRF52840-p-5253.html" target="_blank" rel="noopener noreferrer"><strong>Seeed Studio XIAO nRF52840 Sense</strong></a> (**must** be the **Sense** variant, SKU `102010469`, which includes the onboard PDM digital microphone and `LSM6DS3TR-C` 6-axis IMU; the standard non-Sense XIAO nRF52840 lacks both) |
+| **Battery** | **3.7 V 100 to 150 mAh single-cell LiPo** with built-in protection circuit (PCM), ~20 to 26 mm long (such as a `401230` 100 mAh or Adafruit `1317` 150 mAh cell). Optional: miniature inline slide switch or 2-pin JST-PH / micro connector on `BAT+` for a hard travel disconnect |
+| **Acoustic throat seal** | **Small or medium silicone in-ear earbud tip** (standard 4 to 5 mm bore IEM replacement tip, trimmed/seated flush around the PDM mic port to form a closed air cavity against the skin) |
+| **Attachment / adhesive** | Thin double-sided acrylic/VHB ring tape (e.g., 3M 300LSE or thin electronics mounting tape) or neutral-cure silicone adhesive around the outer skirt of the earbud tip (**never** let tape or glue cover or enter the PDM mic hole) |
+| **Neck strap & insulation** | Soft 15 to 25 mm wide hook-and-loop (Velcro), elastic, or fabric neck strap (~38 to 45 cm adjustable to your neck), Kapton polyimide tape + thin heat-shrink tubing for insulation and strain relief, and 28 to 30 AWG flexible silicone wire (if extending leads) |
+| **Tools** | Temperature-controlled soldering iron, rosin-core solder, flush cutters, tweezers, multimeter, and a **data-capable USB-C cable** (charge-only cables cannot flash firmware or stream USB audio) |
 
-```powershell
-arduino-cli compile --fqbn Seeeduino:nrf52:xiaonRF52840Sense --output-dir firmware\silently\build firmware\silently
-arduino-cli upload  --fqbn Seeeduino:nrf52:xiaonRF52840Sense --input-dir firmware\silently\build -p COMx
+### Step 1: Flash the firmware first (before soldering the battery)
+
+Always flash and verify the XIAO over USB-C **before** soldering a live LiPo battery to the bottom pads.
+
+#### Option 1: Arduino CLI (reproducible 3-command setup)
+
+1. Install `arduino-cli`, add Seeed's board index URL, and install the `Seeeduino:nrf52` core (`1.1.13`):
+   ```bash
+   arduino-cli config init
+   arduino-cli config add board_manager.additional_urls https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json
+   arduino-cli core update-index && arduino-cli core install Seeeduino:nrf52@1.1.13
+   ```
+2. If the board does not enumerate or upload fails, put it in bootloader mode by double-tapping the tiny hardware `RST` button next to the USB-C port (the LED pulses and a `XIAO-SENSE` USB drive mounts).
+3. Compile and upload [`firmware/silently/silently.ino`](firmware/silently/silently.ino) (replace `<PORT>` with `COMx` on Windows or `/dev/cu.usbmodem*` on macOS):
+   ```bash
+   arduino-cli compile --fqbn Seeeduino:nrf52:xiaonRF52840Sense --output-dir firmware/silently/build firmware/silently
+   arduino-cli upload  --fqbn Seeeduino:nrf52:xiaonRF52840Sense --input-dir firmware/silently/build -p <PORT>
+   ```
+
+#### Option 2: Arduino IDE 2.x
+
+1. Open **Settings -> Additional boards manager URLs** and add `https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json`.
+2. Open **Boards Manager**, search `Seeed nRF52`, and install **Seeed nRF52 Boards (`1.1.13`)**. Do **not** install *Seeed nRF52 mbed-enabled Boards*: the firmware uses `Adafruit_TinyUSB.h`, `PDM.h`, and `bluefruit.h` from the non-mbed `Seeeduino:nrf52` package.
+3. Select **Tools -> Board -> Seeed nRF52 Boards -> Seeed XIAO nRF52840 Sense**, pick your USB serial port, open [`firmware/silently/silently.ino`](firmware/silently/silently.ino), and click **Upload**.
+
+#### Quick bench check over USB
+
+Run `silently board meter --link usb` (do not use a plain text serial monitor, since the firmware streams binary `0xA5 0x5A` audio/IMU frames alongside status packets and forces USB mode while the port is open) and check the onboard RGB LED. LED status codes in [`firmware/silently/silently.ino`](firmware/silently/silently.ino):
+
+- **Green blinking every 500 ms:** Streaming over USB Serial (`115200` baud framing; USB takes priority whenever a host program has the serial port open).
+- **Green short 20 ms flash every 5 seconds:** Connected and streaming over 2 Mbps Bluetooth LE (`silently`, service `73696c65-6e74-0001-8000-00805f9b34fb`).
+- **Off (when unplugged and idle):** Advertising over Bluetooth LE (`silently`) and waiting to connect (`Bluefruit.autoConnLed` is turned off to save battery).
+- **Fast Red blinking (100 ms):** PDM microphone initialization failed. Confirm you have the **Sense** board (`102010469`) and compiled for `xiaonRF52840Sense`.
+- **Solid Red:** Accelerometer (`LSM6DS3TR-C` at `0x6A`) initialization failed.
+
+### Step 2: Solder & insulate the LiPo battery
+
+Locate the `BAT+` and `BAT-` solder pads on the underside (back) of the XIAO nRF52840 Sense:
+
+```text
+Underside of Seeed XIAO nRF52840 Sense (USB-C at top, looking at back pads)
+
+        ┌────[ USB-C Port ]────┐
+        │ 5V               D0  │
+        │ GND              D1  │
+        │ 3V3       [-]    D2  │
+        │           [BAT-]     │  <- Black wire (negative) to BAT-
+        │ D10       [BAT+] D3  │  <- Red wire (positive) to BAT+
+        │ D9        [+]    D4  │     ("BAT" silkscreen sits just below +)
+        │ D8     (SWD)     D5  │
+        │ D7 [NFC]         D6  │
+        └──────────────────────┘
+  (Note: BAT- and BAT+ sit slightly right of center toward D2/D3;
+   always verify the white - / + / BAT silkscreen marks on your PCB)
 ```
 
-</details>
+1. Mask the surrounding underside pads and components with **Kapton polyimide tape**, leaving only `BAT+` and `BAT-` exposed.
+2. Pre-tin both `BAT+` and `BAT-` pads with a small dome of solder.
+3. If your LiPo has a JST plug, snip **one wire at a time** (never cut both leads together with metal cutters, or you will dead-short the battery). Strip ~1.5 mm of insulation and pre-tin each tip. (If adding an inline power switch or 2-pin micro connector, splice it in series on the red `BAT+` lead.)
+4. Verify polarity with a multimeter, then solder **Red -> `BAT+`** and **Black -> `BAT-`** one wire at a time. Reverse polarity will destroy the onboard charger IC.
+5. Check for stray strands or solder bridges, then cover the joints with a strip of Kapton tape for insulation and mechanical strain relief.
+
+> **Charging & `P0.14` safety note:** Plugging into standard 5 V USB-C charges the LiPo automatically through the XIAO's onboard charger at the safe **50 mA** default (ideal for 100 to 150 mAh cells; do **not** short the high-current `CHG` solder pad on a small cell). Per Seeed's hardware advisory, [`silently.ino`](firmware/silently/silently.ino) drives `VBAT_ENABLE` (`P0.14`) `LOW` on the very first line of `setup()`, safely enabling the `1M/510k` voltage divider so `PIN_VBAT` (`P0.31`) reads battery voltage (`batt_mv`, ~`4200 mV` full down to ~`3300` to `3500 mV` low) without exposing `P0.31` to full battery voltage during charging.
+
+### Step 3: Build the acoustic throat seal (most important for signal quality)
+
+On the XIAO nRF52840 Sense, the tiny PDM microphone port sits on the component side near the end opposite the USB-C port. In open air it picks up room noise rather than faint closed-mouth vocal-tract vibrations. Seating a soft silicone earbud tip around that port creates a **sealed acoustic coupling chamber** against your neck skin, boosting closed-mouth speech signal while rejecting ambient air noise.
+
+```text
+Acoustic cross-section (side view, worn against the neck)
+
+  Neck skin    ============================================
+                    \                              /
+  Silicone tip       \     Sealed air pocket      /   <- Airtight rim on skin
+  (4-5 mm bore)       \____     (cavity)     ____/
+                           |                |
+  Adhesive ring    ========'                '======== <- Perimeter seal ONLY
+  XIAO Sense PCB   -----[PDM Mic Port]---------------    (NO glue in mic hole!)
+  Kapton + LiPo    -----[  Battery   ]---------------
+  Soft neckband    ==================================
+```
+
+1. Find the tiny PDM microphone hole on the top (component) face of the XIAO Sense (opposite the USB-C connector).
+2. Take a small or medium silicone in-ear earbud tip (4 to 5 mm center bore) and trim the rear stem flat if needed so the soft outer skirt sits flush against the PCB, with the center bore aligned straight over the PDM mic hole.
+3. Bond **only the outer perimeter** of the silicone skirt to the PCB using a thin ring of double-sided acrylic tape (such as 3M 300LSE) or a tiny toothpick bead of neutral-cure silicone adhesive (avoid cyanoacrylate/superglue near the mic).
+4. **Do:** Keep the center bore and PDM mic hole 100% open and clean, and check that the entire base perimeter is sealed airtight (even a tiny air leak around the flange drops low-frequency throat signal by 15 to 20 dB).
+5. **Do not:** Never let tape, silicone, or hot glue touch or plug the PDM mic hole.
+
+### Step 4: Mount on the soft neckband & fit placement
+
+1. Wrap or sleeve the Kapton-insulated LiPo behind or beside the XIAO onto your soft 15 to 25 mm neck strap (using Kapton tape, thin heat-shrink wrap, or stitched/Velcro fabric), keeping:
+   - The silicone earbud tip facing **inward** toward your skin.
+   - The **USB-C port clear** on one edge for charging and wired USB mode.
+   - The RGB status LED visible from the side.
+2. **Where to wear it:** Position the silicone rim slightly off-center to one side of your larynx / thyroid cartilage (above the collarbone, never pressing straight against the front of your windpipe). Adjust the strap so it sits snug enough to hold a continuous light skin seal without feeling tight.
+3. **Stay consistent:** Wearing the band in the same spot between enrollment and daily dictation makes a large difference in closed-mouth recognition accuracy.
+
+### Step 5: Bench test & troubleshooting
+
+1. **Unplug USB-C** so the band advertises over Bluetooth LE as **`silently`**.
+2. Put the band on your neck and run a live check:
+   - `silently board meter` connects over Bluetooth LE by default and prints live levels (`mic` in dBFS, `hold`, `peak`, `vib` in mg, `dropped`).
+   - `silently mic --monitor` lets you hear what the band hears in real time through your headphones.
+   - Running `silently run` (or the **Setup Hub** / `silently enroll` band check) reads the board's status line and battery voltage.
+3. Sit quietly for 2 seconds, then hum or mouth a closed-mouth sentence:
+   - Watch `mic` rise cleanly from the quiet floor (around `-65` to `-55 dBFS`) up into roughly `-35` to `-15 dBFS` (or higher while humming) with `dropped 0`.
+   - In the firmware status line printed by `silently run` or `silently enroll`, verify `link=ble`, `imu=on`, `codec=adpcm`, `batt_mv` around `3600` to `4200`, `ble_drops=0`, and `overruns=0`.
+
+| Symptom | Cause & fix |
+|---|---|
+| **Band not found over Bluetooth (`silently`)** | Close Arduino Serial Monitor or any program holding the USB COM port (`silently.ino` prioritizes USB whenever a serial port is open). Confirm the LiPo is charged (`batt_mv >= 3500`) and Bluetooth is enabled on your computer. |
+| **Weak or muffled throat signal** | Check for an air gap around the silicone tip skirt (on either the PCB or neck skin), make sure no adhesive blocked the mic port, slide the tip slightly closer to the side of the larynx, and test higher hardware gain (`silently board meter --gain 60` or `silently mic --monitor --hw-gain 60`). |
+| **Compile error on `bluefruit.h` or `Adafruit_TinyUSB.h`** | Wrong board package installed. Remove *Seeed nRF52 mbed-enabled Boards* and install **Seeed nRF52 Boards (`Seeeduino:nrf52` `1.1.13`)**. |
+| **Upload fails or no COM port appears** | Use a data-capable USB-C cable (not charge-only), double-tap the tiny `RST` button next to USB-C until `XIAO-SENSE` mounts, and upload to the new bootloader port. |
+| **Fast Red blinking LED (100 ms)** | `PDM.begin(1, 16000)` failed. Verify your board is the **Sense** model (`102010469`) and that `--fqbn Seeeduino:nrf52:xiaonRF52840Sense` is selected. |
+| **Solid Red LED** | `LSM6DS3TR-C` accelerometer (`0x6A`) failed to initialize. Power-cycle or tap `RST` and re-flash `xiaonRF52840Sense`. |
+| **Audio clipping (`peak` near `0 dBFS`)** | Lower hardware mic gain (`--gain 30` or `--hw-gain 30`; default `40` is `0 dB`). |
+
+---
+
+## Reference
 
 <details>
 <summary><strong>Repository layout</strong></summary>
@@ -217,10 +335,12 @@ silently/
 │   ├── detector.py       # Hands-free speech detector (VAD + IMU)
 │   ├── audio_out.py      # Earbud TTS playback for the Listen tab
 │   ├── config.py         # Local user settings (data/config.json, gitignored)
+│   ├── desktop/          # Native Mac/Windows desktop shell, tray, floating pill, typer & auto-updater
 │   ├── demo/             # Live UI (Live, Typing Test, Listen, stage view), OS typer, phone launcher
 │   ├── enroll/           # Guided speaker enrollment & Signal Game
 │   ├── recognizer/       # Modal GPU service + Whisper/Parakeet/Qwen/Claude ensemble
 │   └── train/            # Dataset prep, parallel Modal GPU training, and end-to-end eval
+├── packaging/            # Windows (.exe) and macOS (.dmg) standalone installer builders
 ├── prompts/              # Scripted sentence lists for enrollment and practice
 ├── assets/               # README visuals
 └── data/                 # Local-only recordings, sessions, and run outputs (gitignored)
@@ -250,6 +370,6 @@ silently/
 
 ## License & commercial use
 
-The source code and firmware are source-available under **[PolyForm Noncommercial 1.0.0](LICENSE)** for personal, educational, and non-commercial research use. Buying an official Silently band or using Silently Cloud includes permission to use Silently for personal and workplace dictation.
+The source code and firmware are source-available under **[PolyForm Noncommercial 1.0.0](LICENSE)** for personal, educational, and non-commercial research use. Users with an active, funded Silently Cloud compute account also have permission to use Silently for personal and workplace dictation.
 
 **Patent pending (Sediment Labs, Inc.).** Manufacturing, selling, or deploying Silently as a commercial product or hosted service requires a commercial license. Email Asa directly at **[asa.shepard@gmail.com](mailto:asa.shepard@gmail.com)**.

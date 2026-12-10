@@ -1111,7 +1111,7 @@ def main():
     common.add_argument("--fake", action="store_true", help="use a simulated board")
     common.add_argument("--ble-name", default="", help="Bluetooth device name override (default: silently)")
     common.add_argument("--link", choices=("ble", "usb", "auto"), default="ble",
-                        help="auto (default): USB if the board is plugged in with data, else Bluetooth")
+                        help="ble (default): Bluetooth LE; usb: USB serial; auto: USB if plugged in, else BLE")
     common.add_argument("--gain", type=int, default=40, help="mic gain 0-80, 40 = 0 dB (default 40)")
     common.add_argument("--out", default=TAKES_DIR, help="output folder (default data/takes)")
 
