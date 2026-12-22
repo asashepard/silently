@@ -14,8 +14,19 @@ import numpy as np
 
 from silently.audio_out import AudioPlayer
 from silently.board import RATE, Board
-from silently.demo.client import PARTIALS, SPECULATE_AFTER, SilentASR, auth_token, noise, silent_url, warm
+from silently.demo.client import (
+    PARTIALS,
+    SPECULATE_AFTER,
+    FastSttASR,
+    SilentASR,
+    auth_token,
+    cloud_credentials,
+    noise,
+    silent_url,
+    warm,
+)
 from silently.detector import HOP, START_DB, TalkDetector
+from silently.keys import key
 from silently.paths import SESSIONS_DIR
 
 SILENT_PAUSE = 1.0  # seconds of quiet that end a silent-speech sentence
@@ -78,23 +89,80 @@ class SessionLog:
         self._write_info()
 
 
+def _board_meta(board: Board) -> dict:
+    """Extract defensive board telemetry metadata (fw, id, link, batt_mv) for SessionLog.info."""
+    meta = {}
+    if hasattr(board, "telemetry"):
+        try:
+            tel = board.telemetry() or {}
+            for k in ("fw", "id", "link", "batt_mv"):
+                if tel.get(k) is not None and tel.get(k) != "":
+                    meta[k] = tel[k]
+            return meta
+        except Exception:
+            pass
+    status = getattr(board, "status", "") or ""
+    for k in ("fw", "id"):
+        m = re.search(rf"\b{k}=([^\s]+)", status)
+        if m:
+            meta[k] = m.group(1)
+    m = re.search(r"\bbatt_mv=(\d+)", status)
+    if m:
+        meta["batt_mv"] = int(m.group(1))
+    meta["link"] = "ble" if getattr(board, "wireless", False) else "usb"
+    return meta
+
+
 class SilentSession:
-    """Streams audio and IMU from the Silently band, segments silent sentences, and sends them to the recognizer."""
+    """Streams audio and IMU from the Silently band, segments utterances, and sends them to the recognizer."""
 
     def __init__(self, board: Board, player: AudioPlayer | None, emit, *, handsfree: bool = True,
                  boost: float = MIC_BOOST, record: str | None = None, label: str = "",
-                 silent: str = "", token: str = "", memory: bool = False):
+                 silent: str = "", token: str = "", memory: bool = False,
+                 engine: str = "personal", speech_style: str = "whisper", hw_gain: int = 40):
         self.board = board
         self.player = player
         self._emit_out = emit
-        self.silent_url = silent_url(silent)
-        self.token = auth_token(token)
-        if not self.silent_url:
-            raise SystemExit("Need --url (or configure Silently Cloud / SILENTLY_URL via `silently setup`).")
-        warm(self.silent_url, token=self.token)
+        self.engine = engine if engine in ("fast", "personal") else "personal"
+        self.speech_style = speech_style if speech_style in ("whisper", "dysphonic", "silent", "custom") else "whisper"
+        self.hw_gain = int(hw_gain)
+
+        self._fast_use_cloud = False
+        self._fast_api_key = ""
+        self.silent_url = ""
+        self.token = ""
+
+        if self.engine == "fast":
+            u, tok = cloud_credentials()
+            if u and tok:
+                self._fast_use_cloud = True
+            else:
+                self._fast_api_key = key("SONIOX_API_KEY", required=False) or ""
+                if not self._fast_api_key:
+                    raise RuntimeError(
+                        "Fast Mode needs a Silently Cloud access code (in Setup) or SONIOX_API_KEY."
+                    )
+            end_pause = 1.2 if self.speech_style == "dysphonic" else 0.65
+            self.detector = TalkDetector(end_pause=end_pause, mode="fast", max_talk=26.0)
+            self.use_boost = False
+        else:
+            self.silent_url = silent_url(silent)
+            self.token = auth_token(token)
+            if not self.silent_url:
+                raise SystemExit("Need --url (or configure Silently Cloud / SILENTLY_URL via `silently setup`).")
+            warm(self.silent_url, token=self.token)
+            if self.speech_style == "silent":
+                self.detector = TalkDetector(end_pause=SILENT_PAUSE, mode="silent", max_talk=12.0)
+                self.use_boost = True
+            elif self.speech_style == "dysphonic":
+                self.detector = TalkDetector(end_pause=1.4, mode="voice", max_talk=24.0)
+                self.use_boost = False
+            else:
+                self.detector = TalkDetector(end_pause=1.0, mode="voice", max_talk=18.0)
+                self.use_boost = False
 
         self.memory = None
-        if memory:
+        if memory and self.engine == "personal":
             from silently.demo.memory import Memory
             self.memory = Memory()
 
@@ -107,7 +175,6 @@ class SilentSession:
         self.boost = boost
         self.talking = False
         self.sentence = None
-        self.detector = TalkDetector(end_pause=SILENT_PAUSE, silent=True)
         self.done = asyncio.Event()
 
     def emit(self, ev: dict):
@@ -120,7 +187,19 @@ class SilentSession:
             self.sent = self.board.now()
             if self.record:
                 self.log = SessionLog(self.record, self.label, self.sent)
-            self.emit({"type": "started", "label": self.label})
+                self.log.info.update(
+                    engine=self.engine,
+                    speech_style=self.speech_style,
+                    hw_gain=self.hw_gain,
+                    **_board_meta(self.board),
+                )
+                self.log._write_info()
+            self.emit({
+                "type": "started",
+                "label": self.label,
+                "engine": self.engine,
+                "speech_style": self.speech_style,
+            })
             stream = asyncio.create_task(self._stream())
             stop = asyncio.create_task(self.done.wait())
             await asyncio.wait([stream, stop], return_when=asyncio.FIRST_COMPLETED)
@@ -164,8 +243,25 @@ class SilentSession:
         x = audio.astype(np.float32) * self.boost
         return np.clip(24000 * np.tanh(x / 24000), -32768, 32767).astype(np.int16)
 
+    def _prepare_audio(self, audio: np.ndarray) -> np.ndarray:
+        return self._mic(audio) if self.use_boost else np.asarray(audio, dtype="<i2")
+
     def _open(self, start: int, manual: bool = False):
-        asr = SilentASR(self.silent_url, memory=self.memory, token=self.token)
+        if self.engine == "fast":
+            asr = FastSttASR(
+                use_cloud=self._fast_use_cloud,
+                api_key=self._fast_api_key,
+                speech_style=self.speech_style,
+            )
+        else:
+            max_s = 26.0 if self.speech_style == "dysphonic" else (20.0 if self.speech_style != "silent" else 12.0)
+            asr = SilentASR(
+                self.silent_url,
+                memory=self.memory,
+                token=self.token,
+                speech_style=self.speech_style,
+                max_seconds=max_s,
+            )
         asr.held = manual
         self.sentence = {"start": start, "fed": start, "asr": asr, "down": False, "manual": manual}
 
@@ -173,7 +269,7 @@ class SilentSession:
         s = self.sentence
         if s and until > s["fed"]:
             audio, _ = self.board.audio_between(s["fed"], until)
-            s["asr"].feed(self._mic(audio).tobytes())
+            s["asr"].feed(self._prepare_audio(audio).tobytes())
             s["fed"] = until
 
     def _close(self, end: int, how: str, mark: int | None = None):
@@ -182,7 +278,7 @@ class SilentSession:
         now = time.monotonic()
         if s["down"]:
             self.emit({"type": "sent", "how": how})
-        s["asr"].feed(self._mic(self.board.audio_between(s["fed"], max(s["fed"], end))[0]).tobytes())
+        s["asr"].feed(self._prepare_audio(self.board.audio_between(s["fed"], max(s["fed"], end))[0]).tobytes())
         clip = self.board.audio_between(s["start"], max(s["start"], end))[0]
 
         def keep(sid):
@@ -190,7 +286,7 @@ class SilentSession:
             for old in [k for k in self.clips if k <= sid - 200]:
                 del self.clips[old]
 
-        if SPECULATE_AFTER:
+        if SPECULATE_AFTER and self.engine == "personal":
             s["asr"].finish(mark)
         else:
             s["asr"].finish()
@@ -199,6 +295,9 @@ class SilentSession:
             text = await s["asr"].text()
             if self.log and getattr(s["asr"], "answer", None):
                 self.log.event({"type": "silent_answer", **{k: v for k, v in s["asr"].answer.items() if k != "wav"}})
+            if getattr(s["asr"], "error", ""):
+                self.emit({"type": "error", "text": s["asr"].error})
+                return
             if getattr(s["asr"], "skipped", False):
                 self.emit({"type": "dropped", "why": "a newer sentence came first"})
                 return
@@ -223,6 +322,8 @@ class SilentSession:
             self.emit({"type": "heard", "text": text, "id": sid})
             if settle:
                 asyncio.ensure_future(self._settle(settle, sid, text, False))
+            else:
+                self.emit({"type": "settled", "id": sid, "text": text})
 
         asyncio.ensure_future(deliver())
 
@@ -234,7 +335,8 @@ class SilentSession:
             self.log.event({"type": "silent_answer", **ans})
         if sid is None:
             return
-        text = "" if noise(ans.get("text", "")) else ans.get("text", "")
+        raw_text = ans.get("text", "")
+        text = "" if (self.speech_style == "silent" and noise(raw_text)) else raw_text
         now_unsure = bool(ans.get("say_again")) and bool(text)
         self.emit({"type": "settled", "id": sid, "text": text})
         if text != shown or now_unsure != unsure:
@@ -255,6 +357,12 @@ class SilentSession:
         while True:
             await asyncio.sleep(0.05)
             live = board.now()
+            if live < heard:
+                base = heard = imu_seen = live
+                det.reset(reset_index=True)
+                if self.sentence:
+                    self._drop("band restarted")
+                continue
             rows, first, rate = board.imu_between(imu_seen, live)
             if len(rows):
                 det.feed_imu(rows, int(first) - base, rate)
@@ -292,10 +400,20 @@ class SilentSession:
                 elif self.sentence is None:
                     pass
                 elif ev[0] == "cancel":
-                    self._drop({"loud": "too loud for silent speech (moving the band, or talking aloud)",
-                                "long": "too long for one sentence (noise running on)",
-                                "short": "too short for a sentence (a bump or a breath)"}
-                               .get(ev[2] if len(ev) > 2 else None, "sounded like a voice"))
+                    reason = ev[2] if len(ev) > 2 else None
+                    if self.detector.mode in ("fast", "voice"):
+                        why = {
+                            "loud": "band moved or bumped",
+                            "long": "utterance reached maximum length",
+                            "short": "too short for speech (a bump or breath)",
+                        }.get(reason, "cancelled")
+                    else:
+                        why = {
+                            "loud": "too loud for silent speech (moving the band, or talking aloud)",
+                            "long": "too long for one sentence (noise running on)",
+                            "short": "too short for a sentence (a bump or a breath)",
+                        }.get(reason, "sounded like a voice")
+                    self._drop(why)
                 elif ev[0] == "end":
                     self._close(min(live, at + RATE // 10), "tick-tick" if ev[2] == "click" else "pause",
                                 mark=ev[1] // HOP - 1 if ev[2] == "pause" else None)
@@ -336,7 +454,11 @@ def print_event(ev: dict):
 
 
 async def run_cli(args):
-    board = Board(port=args.port, fake=args.fake, link=args.link, name=args.ble_name)
+    import inspect
+    board_kw = dict(port=args.port, fake=args.fake, link=args.link, name=args.ble_name)
+    if getattr(args, "ble_address", "") and "address" in inspect.signature(Board.__init__).parameters:
+        board_kw["address"] = args.ble_address
+    board = Board(**board_kw)
     board.wait_for_audio()
     board.send(f"g{args.gain}")
     session = SilentSession(
@@ -345,6 +467,9 @@ async def run_cli(args):
         silent=args.url,
         memory=args.memory,
         record=None if args.no_record else SESSIONS_DIR,
+        engine=args.engine,
+        speech_style=args.speech_style,
+        hw_gain=args.gain,
     )
     task = asyncio.create_task(session.run())
     loop = asyncio.get_running_loop()
@@ -352,7 +477,7 @@ async def run_cli(args):
         while args.enter and not task.done():
             await loop.run_in_executor(None, input, "[Enter] talk ")
             await session.hold(True)
-            await loop.run_in_executor(None, input, "  * listening... speak silently, then [Enter] ")
+            await loop.run_in_executor(None, input, "  * listening... speak, then [Enter] ")
             await session.hold(False)
         await task
     except (KeyboardInterrupt, EOFError, asyncio.CancelledError):
@@ -362,13 +487,26 @@ async def run_cli(args):
 
 
 def main():
+    from silently import config
+    cfg = config.load()
+    default_engine = cfg.get("recognition_engine", "personal")
+    if default_engine not in ("personal", "fast"):
+        default_engine = "personal"
+    default_style = cfg.get("speech_style", "whisper")
+    if default_style not in ("whisper", "dysphonic", "silent", "custom"):
+        default_style = "whisper"
+    default_gain = int(cfg.get("hw_gain", 40))
+
     ap = argparse.ArgumentParser(description="Terminal silent-speech session.")
     ap.add_argument("--url", default="", help="recognizer URL (or SILENTLY_URL)")
     ap.add_argument("--port", help="board serial port (auto-detected)")
     ap.add_argument("--fake", action="store_true", help="simulated board")
     ap.add_argument("--ble-name", default="", help="Bluetooth device name override (default: silently)")
+    ap.add_argument("--ble-address", default="", help="Bluetooth device address override")
     ap.add_argument("--link", choices=("ble", "usb", "auto"), default="ble")
-    ap.add_argument("--gain", type=int, default=40)
+    ap.add_argument("--gain", type=int, default=default_gain)
+    ap.add_argument("--engine", choices=("personal", "fast"), default=default_engine)
+    ap.add_argument("--speech-style", choices=("whisper", "dysphonic", "silent", "custom"), default=default_style)
     ap.add_argument("--enter", action="store_true", help="use Enter for push-to-talk instead of hands-free")
     ap.add_argument("--no-record", action="store_true", help="don't save session files to data/sessions/")
     ap.add_argument("--memory", action="store_true", help="enable experimental speaker memory notes")

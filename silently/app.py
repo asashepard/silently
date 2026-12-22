@@ -152,61 +152,155 @@ def _popen_worker(cmd: list[str], log_name: str, env: dict | None = None) -> sub
     return proc
 
 
-def detect_band(scan_ble: bool = True) -> dict:
-    """Detect a Silently band over Bluetooth LE first (default), falling back to USB serial."""
-    ble_err = ""
-    if scan_ble:
-        try:
-            import asyncio
-            from bleak import BleakScanner
-
-            async def _scan():
-                devs = await BleakScanner.discover(timeout=2.5)
-                for d in devs:
-                    if (d.name or "").strip().lower() == board.BLE_NAME.lower():
-                        return d
-                return None
-
-            found = asyncio.run(_scan())
-            if found is not None:
-                return {"found": True, "link": "ble", "detail": found.address, "label": "Band ready · Bluetooth"}
-        except Exception as e:
-            ble_err = str(e)
-
+def _safe_usb_port() -> tuple[str, str]:
+    """Return (app_port, bootloader_port) without calling sys.exit."""
+    app_port = ""
+    boot_port = ""
     try:
         from serial.tools import list_ports
 
         for p in list_ports.comports():
-            if p.vid == board.SEEED_VID and p.pid == board.APP_PID:
-                return {"found": True, "link": "usb", "detail": p.device, "label": f"Band plugged in · USB ({p.device})"}
-            if p.vid == board.SEEED_VID and p.pid == board.BOOTLOADER_PID:
-                return {"found": False, "link": "bootloader", "detail": p.device, "label": f"Band in bootloader mode ({p.device})"}
+            if p.vid == board.SEEED_VID and p.pid == board.BOOTLOADER_PID and not boot_port:
+                boot_port = p.device
     except Exception:
         pass
+    if not boot_port:
+        try:
+            app_port = board.find_port() or ""
+        except (Exception, SystemExit):
+            app_port = ""
+    return app_port, boot_port
 
-    out = {"found": False, "link": "none", "detail": "", "label": "Find band"}
-    if ble_err:
-        out["error"] = ble_err
-    return out
+
+def detect_band(scan_ble: bool = True) -> dict:
+    """Detect a Silently band over Bluetooth LE and USB serial without swallowing OS BLE errors."""
+    usb_port, boot_port = _safe_usb_port()
+    ble_bands: list[dict] = []
+    err_code = ""
+    err_msg = ""
+
+    if scan_ble:
+        try:
+            ble_bands = board.scan_ble_bands(timeout=2.5)
+        except Exception as e:
+            err_code, err_msg = board.classify_ble_error(e)
+            if not err_msg:
+                err_msg = str(e)
+
+    if ble_bands:
+        cfg = config.load()
+        paired_addr = str(cfg.get("ble_address") or "").strip().lower()
+        chosen = ble_bands[0]
+        if paired_addr:
+            for item in ble_bands:
+                if str(item.get("address") or "").strip().lower() == paired_addr:
+                    chosen = item
+                    break
+        ble_addr = str(chosen.get("address") or "")
+        return {
+            "found": True,
+            "link": "ble",
+            "port": usb_port,
+            "ble_address": ble_addr,
+            "bands": ble_bands,
+            "detail": ble_addr,
+            "label": "Band ready · Bluetooth",
+            "error_code": "",
+            "error": "",
+        }
+
+    if usb_port:
+        return {
+            "found": True,
+            "link": "usb",
+            "port": usb_port,
+            "ble_address": "",
+            "bands": [],
+            "detail": usb_port,
+            "label": f"Band plugged in · USB ({usb_port})",
+            "error_code": err_code,
+            "error": err_msg,
+        }
+
+    if boot_port:
+        return {
+            "found": False,
+            "link": "bootloader",
+            "port": boot_port,
+            "ble_address": "",
+            "bands": [],
+            "detail": boot_port,
+            "label": f"Band in USB upload mode ({boot_port})",
+            "error_code": err_code,
+            "error": err_msg,
+        }
+
+    return {
+        "found": False,
+        "link": "",
+        "port": "",
+        "ble_address": "",
+        "bands": [],
+        "detail": "",
+        "label": "Find band",
+        "error_code": err_code,
+        "error": err_msg,
+    }
+
+
+_ENROLL_PACK_SUFFIXES = ("-open", "-extra", "-wild", "-code", "-custom")
+
+
+def _all_enroll_counts() -> dict[str, int]:
+    manifest = os.path.join(TAKES_DIR, "manifest.tsv")
+    if not os.path.exists(manifest):
+        return {}
+    by_speaker: dict[str, set[tuple[str, str]]] = {}
+    fallback_rows: dict[str, int] = {}
+    with open(manifest, encoding="utf-8") as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            if r.get("kind") != "take":
+                continue
+            label = str(r.get("label") or "")
+            for sfx in _ENROLL_PACK_SUFFIXES:
+                if label.endswith(sfx):
+                    spk = label[:-len(sfx)]
+                    if not spk:
+                        break
+                    prompt = str(r.get("prompt") or "").strip()
+                    if prompt:
+                        by_speaker.setdefault(spk, set()).add((sfx, prompt))
+                    else:
+                        fallback_rows[spk] = fallback_rows.get(spk, 0) + 1
+                    break
+    all_speakers = set(by_speaker.keys()) | set(fallback_rows.keys())
+    return {spk: len(by_speaker.get(spk, ())) + fallback_rows.get(spk, 0) for spk in all_speakers}
+
+
+def _enroll_count(speaker: str) -> int:
+    """Count all recorded training sentences across open/extra/wild/code/custom packs for a speaker."""
+    spk = re.sub(r"[^a-z0-9]+", "", str(speaker or "").lower())
+    if not spk:
+        return 0
+    return _all_enroll_counts().get(spk, 0)
 
 
 def count_takes(speaker: str) -> tuple[int, str]:
     manifest = os.path.join(TAKES_DIR, "manifest.tsv")
     if not os.path.exists(manifest):
         return 0, "No recordings saved yet."
-    counts = {}
-    with open(manifest, encoding="utf-8") as f:
-        for r in csv.DictReader(f, delimiter="\t"):
-            if r.get("kind") == "take" and r.get("label", "").endswith("-open"):
-                spk = r["label"][:-5]
-                counts[spk] = counts.get(spk, 0) + 1
+    counts = _all_enroll_counts()
+    spk_clean = re.sub(r"[^a-z0-9]+", "", str(speaker or "").lower())
+    if spk_clean and spk_clean in counts:
+        n = counts[spk_clean]
+        return n, f"{spk_clean}: {n} sentences recorded locally."
     if speaker and speaker in counts:
         n = counts[speaker]
-        return n, f"{speaker}: {n} / 1,000 scripted sentences recorded locally."
+        return n, f"{speaker}: {n} sentences recorded locally."
     if counts:
         summary = ", ".join(f"{k}: {v}" for k, v in sorted(counts.items()))
         return 0, f"Recorded speakers on this machine: {summary}"
-    return 0, "No silent-speech enrollment recordings found yet."
+    return 0, "No voice training recordings found yet."
 
 
 def _write_env_key(name: str, value: str):
@@ -232,6 +326,18 @@ def _write_env_key(name: str, value: str):
     os.replace(tmp, env_path)
 
 
+def _clean_headline(raw: str) -> str:
+    """Strip JSON blobs, raw port numbers, and exit-code clutter from user-facing error headlines."""
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"\s*\{[^{}]*\}\s*", " ", s)
+    s = re.sub(r"\b(?:on|at)\s+port\s+\d+\b", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s*\(exit(?:\s+code)?\s*-?\d+\)", "", s, flags=re.IGNORECASE)
+    s = " ".join(s.split()).strip(" :-")
+    return s
+
+
 def _extract_worker_error(
     log_name: str,
     label: str,
@@ -253,33 +359,58 @@ def _extract_worker_error(
                         else:
                             f.seek(0)
                     raw_lines = [ln.strip() for ln in f.read().splitlines() if ln.strip()]
-                lines = raw_lines[-15:]
+                lines = raw_lines[-20:]
             except Exception:
                 lines = []
 
     for ln in reversed(lines):
         low = ln.lower()
-        if "bluetooth is turned off" in low:
-            return ln
+        if ("bluetooth" in low and any(k in low for k in ("not authorized", "unauthorized", "permission is denied"))) or "cbmanagerstateunauthorized" in low:
+            return "Bluetooth permission is denied for Silently. Enable it in System Settings > Privacy & Security > Bluetooth, then try again."
+        if any(k in low for k in ("bluetooth is turned off", "powered off", "powered_off", "no powered bluetooth", "not powered on")):
+            if sys.platform == "darwin":
+                return "Bluetooth is turned off on this Mac. Turn it on in System Settings > Bluetooth, or plug the band in over USB-C."
+            if sys.platform == "win32":
+                return "Bluetooth is turned off on this computer. Turn it on in Settings > Bluetooth & devices, or plug the band in over USB-C."
+            return "Bluetooth is turned off. Turn Bluetooth on or plug the band in over USB-C."
+        if "pdm=err" in low or "band microphone error" in low:
+            return "Band microphone error detected. Try restarting your band or reconnecting over USB-C."
+        if any(k in low for k in ("http 402", "402 payment", "insufficient credit", "out of credit", "payment required")):
+            return "Your Silently Cloud credit balance is empty. Top up credits in Account & Credits to continue."
+        if any(k in low for k in ("invalid access code", "invalid token", "http 401", "401 unauthorized", "access code was not recognized")):
+            return "Your Silently Cloud access code was not recognized. Check your access code in Setup."
         if "couldn't find" in low and "bluetooth" in low:
-            return "Could not find your Silently band over Bluetooth. Make sure the band is switched on and charged."
-        if any(tok in low for tok in ("upload mode", "board not found", "in use by another", "port ", "need --url")):
-            return ln
+            return "Could not find your Silently band over Bluetooth. Make sure it is charged and nearby, or plug it in over USB-C."
+        if "upload mode" in low or "xiao-sense" in low:
+            return "Your band is in USB firmware-upload mode. Unplug USB-C for 3 seconds and plug it back in."
+        if "in use by another" in low or "access is denied" in low:
+            return "Your band is already connected in another window. Close the other session and try again."
+        if "board not found" in low:
+            return "Band not found over USB. Plug it in with a data-capable USB-C cable or connect over Bluetooth."
+        if "need --url" in low:
+            return "Configure your Silently Cloud access code or self-hosted endpoint in Setup first."
 
     for ln in reversed(lines):
         low = ln.lower()
-        if "looking for the band over bluetooth" in low or low.startswith("traceback") or low.startswith("file "):
+        if (
+            "looking for the band over bluetooth" in low
+            or low.startswith("traceback")
+            or low.startswith("file ")
+            or (ln.startswith("{") and ln.endswith("}"))
+        ):
             continue
         for prefix in ("RuntimeError:", "SystemExit:", "OSError:", "ValueError:"):
             if ln.startswith(prefix):
-                msg = ln[len(prefix):].strip()
+                msg = _clean_headline(ln[len(prefix):])
                 if msg:
                     return msg
-        return ln
+        cleaned = _clean_headline(ln)
+        if cleaned:
+            return cleaned
 
     if timed_out:
-        return f"Timed out waiting for {label} on port {port}. Check that your band is on and nearby, then try again."
-    return f"{label} stopped before opening (exit {code}). Check that your band is on and nearby."
+        return f"Timed out starting {label}. Make sure your band is charged and nearby, then try again."
+    return f"{label} could not start. Make sure your band is charged and nearby, then try again."
 
 
 def _wait_for_port(
@@ -317,11 +448,23 @@ def _wait_for_port(
     raise RuntimeError(_extract_worker_error(log_name, label, port, proc.poll(), timed_out=True, log_offset=log_offset))
 
 
+def _has_soniox_key() -> bool:
+    try:
+        from silently.keys import key
+        return bool(key("SONIOX_API_KEY", required=False))
+    except Exception:
+        return False
+
+
 def _public_config(cfg: dict) -> dict:
-    """Return config dict safe for local UI JSON responses (never includes plaintext cloud_token)."""
+    """Return config dict safe for local UI JSON responses (never includes plaintext keys/tokens)."""
     safe = dict(cfg)
     tok = safe.pop("cloud_token", "")
     safe["has_cloud_token"] = bool(tok)
+    has_fast, fast_src = config.has_fast_stt(cfg)
+    safe["has_fast_stt"] = bool(has_fast)
+    safe["fast_stt_source"] = fast_src if has_fast else ""
+    safe["has_soniox_key"] = _has_soniox_key()
     safe["custom_cloud_url"] = (
         cfg.get("cloud_url", "")
         if cfg.get("cloud_url", "") and cfg.get("cloud_url", "") != config.DEFAULTS["cloud_url"]
@@ -343,6 +486,8 @@ class HubState:
         self._lifecycle_lock = threading.RLock()
         self.procs: dict[str, subprocess.Popen] = {}
         self._enroll_speaker = ""
+        self._live_engine = ""
+        self._live_style = ""
         self._extra_own_pid_fns: list = []
         self._quit_fns: list = []
         self._last_cloud_status: dict | None = None
@@ -473,6 +618,9 @@ class HubState:
                 except Exception:
                     pass
             self._stop_proc("live")
+            with self.lock:
+                self._live_engine = ""
+                self._live_style = ""
 
     def stop_enroll(self) -> None:
         with self._lifecycle_lock:
@@ -503,7 +651,7 @@ class HubState:
         speaker = re.sub(r"[^a-z0-9]+", "", speaker.lower())
         n_open, _ = count_takes(speaker)
         if n_open == 0:
-            raise ValueError("Record silent sentences in Voice Setup before training your model.")
+            raise ValueError("Record sentences in Voice Training before training your personal model.")
 
         with self.lock:
             if self.train_running:
@@ -522,7 +670,8 @@ class HubState:
                 speaker_data.main(speaker)
                 npz_path = os.path.join(RUNS_DIR, "lab", f"data-{speaker}.npz")
                 if not os.path.exists(npz_path):
-                    raise RuntimeError(f"Expected dataset not created: {npz_path}")
+                    self.log(f"Expected dataset not created: {npz_path}")
+                    raise RuntimeError("Could not prepare your recordings for training. Open the technical log below for details.")
                 size_mb = os.path.getsize(npz_path) / (1024 * 1024)
                 self.log(f"Packed {npz_path} ({size_mb:.1f} MB).")
 
@@ -541,7 +690,12 @@ class HubState:
                         ts = st.get("training_status", "")
                         self.log(f"Cloud status: {ts} (ready={st.get('ready')})")
                         if st.get("ready") or ts in ("completed", "failed"):
-                            self.train_status = "ready!" if st.get("ready") else f"cloud: {ts}"
+                            if st.get("ready"):
+                                self.train_status = "ready!"
+                            elif ts == "failed":
+                                self.train_status = "error: Cloud training could not finish. Open the technical log below for details."
+                            else:
+                                self.train_status = f"cloud: {ts}"
                             break
                 else:
                     spec = os.path.join(PACKAGE_DIR, "train", "specs", "default_ensemble.txt")
@@ -549,29 +703,38 @@ class HubState:
                     prefix = f"{speaker}-"
                     base_tags = ["v3", "v2", "ctc", "v3s1", "v2s1", "ctcs1", "v3aug", "v2s2"]
                     tags = ",".join(f"{prefix}{t}" for t in base_tags)
-                    self.train_status = "uploading to Modal"
-                    for step_name, cmd in (
-                        ("Upload dataset to Modal", [sys.executable, "-m", "modal", "run", f"{modal_train}::upload", "--name", speaker]),
-                        ("Train models on Modal GPUs", [sys.executable, "-m", "modal", "run", f"{modal_train}::runs", "--data", speaker, "--spec", spec, "--prefix", prefix]),
+                    for step_name, user_stage, cmd in (
+                        ("Upload dataset to Modal", "uploading", [sys.executable, "-m", "modal", "run", f"{modal_train}::upload", "--name", speaker]),
+                        ("Train models on Modal GPUs", "training", [sys.executable, "-m", "modal", "run", f"{modal_train}::runs", "--data", speaker, "--spec", spec, "--prefix", prefix]),
                     ):
+                        self.train_status = user_stage
                         self.log(step_name + "...")
                         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
                         for line in p.stdout:
                             self.log(line.rstrip())
                         if p.wait() != 0:
-                            raise RuntimeError(f"{step_name} failed (exit {p.returncode})")
+                            self.log(f"{step_name} failed (exit {p.returncode})")
+                            raise RuntimeError("Training could not finish. Open the technical log below for details.")
+                    self.train_status = "publishing"
                     self.log(f"Publishing models ({tags}) to silently-models volume...")
                     p = subprocess.run([sys.executable, "-m", "modal", "run", f"{modal_train}::publish", "--tags", tags],
                                        capture_output=True, text=True, encoding="utf-8", errors="replace")
                     self.log((p.stdout + p.stderr).strip())
                     if p.returncode != 0:
-                        raise RuntimeError("Model publish failed.")
+                        self.log(f"Model publish failed (exit {p.returncode})")
+                        raise RuntimeError("Could not publish your trained model. Open the technical log below for details.")
                     config.save({"self_hosted_tags": tags})
                     self.train_status = "ready!"
                     self.log("All done! Your personal model is ready.")
             except Exception as e:
-                self.train_status = f"error: {e}"
                 self.log(f"ERROR: {e}")
+                msg = str(e).strip()
+                low = msg.lower()
+                if any(k in low for k in ("modal", "exit ", os.sep, "/", "\\", ".npz", "traceback", "errno")):
+                    user_msg = "Training could not finish. Open the technical log below for details."
+                else:
+                    user_msg = msg or "Training could not finish. Open the technical log below for details."
+                self.train_status = f"error: {user_msg}"
             finally:
                 with self.lock:
                     self.train_running = False
@@ -583,90 +746,249 @@ class HubState:
             return f"http://127.0.0.1:{port}/?desktop=1&setup_port={self.setup_port}"
         return f"http://127.0.0.1:{port}/"
 
-    def launch_enroll(self, speaker: str) -> str:
+    def _link_args(self, cfg: dict) -> list[str]:
+        if self.fake:
+            return []
+        ble_addr = str(cfg.get("ble_address") or "").strip()
+        usb_port, _ = _safe_usb_port()
+        if usb_port and not ble_addr:
+            return ["--link", "usb"]
+        if ble_addr:
+            return ["--ble-address", ble_addr]
+        return []
+
+    def _resolve_engine(self, requested: str | None, cfg: dict) -> str:
+        eng = str(requested or cfg.get("recognition_engine") or "auto").strip().lower()
+        if eng in ("fast", "personal"):
+            return eng
+        # Resolve "auto": personal if personal model is ready, else fast
+        mode = cfg.get("mode", "cloud")
+        if mode == "cloud":
+            with self.lock:
+                cs = self._last_cloud_status
+            if cs is None and cfg.get("cloud_url") and cfg.get("cloud_token"):
+                cs = self.fetch_cloud_status(cfg, timeout=4.0)
+            if isinstance(cs, dict) and cs.get("ready"):
+                return "personal"
+            return "fast"
+        if cfg.get("self_hosted_url") or cfg.get("self_hosted_tags"):
+            return "personal"
+        return "fast"
+
+    def launch_enroll(
+        self,
+        speaker: str,
+        speech_style: str | None = None,
+        gain: int | None = None,
+        target: int | None = None,
+        pack: str | None = None,
+    ) -> str:
         with self._lifecycle_lock:
-            speaker = re.sub(r"[^a-z0-9]+", "", speaker.lower())
+            cfg = config.load()
+            speaker = re.sub(r"[^a-z0-9]+", "", str(speaker or cfg.get("speaker_name") or "").lower())
             if not speaker:
                 raise RuntimeError("Enter a speaker name (or sign in with your access code) first.")
-            config.save({"speaker_name": speaker})
+            style = str(speech_style or cfg.get("speech_style") or "whisper").strip().lower()
+            if style not in config.SPEECH_STYLES:
+                style = "whisper"
+            g = max(0, min(80, int(gain if gain is not None else cfg.get("hw_gain", 40))))
+            config.save({"speaker_name": speaker, "speech_style": style, "hw_gain": g})
             self.stop_mic()
             self.stop_live()
             with self.lock:
                 old = self.procs.get("enroll")
                 same_speaker = getattr(self, "_enroll_speaker", "") == speaker
+            already_running = False
             if old and old.poll() is None:
                 if same_speaker:
-                    _wait_for_port(8771, old, "Voice setup", timeout=10.0, log_name="enroll")
-                    return self._mode_url(8771)
-                self.stop_enroll()
-            args = [speaker, "--no-browser"]
-            if self.fake:
-                args.append("--fake")
-            log_path = os.path.join(LOGS_DIR, "enroll.log")
-            log_offset = os.path.getsize(log_path) if os.path.exists(log_path) else 0
-            proc = _popen_worker(_worker_cmd("silently.enroll.enroll", *args), "enroll")
-            with self.lock:
-                self.procs["enroll"] = proc
-                self._enroll_speaker = speaker
-            try:
-                _wait_for_port(8771, proc, "Voice setup", timeout=22.0, log_name="enroll", log_offset=log_offset)
-            except Exception:
+                    _wait_for_port(8771, old, "Voice Training", timeout=10.0, log_name="enroll")
+                    already_running = True
+                else:
+                    self.stop_enroll()
+            if not already_running:
+                args = [speaker, "--speech-style", style, "--gain", str(g), "--no-browser"]
+                args.extend(self._link_args(cfg))
+                if self.fake:
+                    args.append("--fake")
+                log_path = os.path.join(LOGS_DIR, "enroll.log")
+                log_offset = os.path.getsize(log_path) if os.path.exists(log_path) else 0
+                proc = _popen_worker(_worker_cmd("silently.enroll.enroll", *args), "enroll")
                 with self.lock:
-                    if self.procs.get("enroll") is proc:
-                        self.procs.pop("enroll", None)
-                        self._enroll_speaker = ""
-                raise
+                    self.procs["enroll"] = proc
+                    self._enroll_speaker = speaker
+                try:
+                    _wait_for_port(8771, proc, "Voice Training", timeout=22.0, log_name="enroll", log_offset=log_offset)
+                except Exception:
+                    with self.lock:
+                        if self.procs.get("enroll") is proc:
+                            self.procs.pop("enroll", None)
+                            self._enroll_speaker = ""
+                    raise
+            enroll_cfg: dict = {}
+            if target is not None:
+                try:
+                    enroll_cfg["target"] = int(target)
+                except (TypeError, ValueError):
+                    pass
+            if pack:
+                enroll_cfg["pack"] = str(pack).strip().lower()
+            if speech_style:
+                enroll_cfg["speech_style"] = style
+            if gain is not None:
+                enroll_cfg["gain"] = g
+            if enroll_cfg:
+                try:
+                    req = urllib.request.Request(
+                        "http://127.0.0.1:8771/config",
+                        data=json.dumps(enroll_cfg).encode("utf-8"),
+                        headers={"Content-Type": "application/json", "Host": "127.0.0.1:8771"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=2.0) as resp:
+                        resp.read()
+                except Exception:
+                    pass
             return self._mode_url(8771)
 
-    def launch_live(self) -> str:
+    def launch_live(
+        self,
+        engine: str | None = None,
+        speech_style: str | None = None,
+        gain: int | None = None,
+    ) -> str:
         with self._lifecycle_lock:
             cfg = config.load()
+            resolved_engine = self._resolve_engine(engine, cfg)
+            style = str(speech_style or cfg.get("speech_style") or "whisper").strip().lower()
+            if style not in config.SPEECH_STYLES:
+                style = "whisper"
+            g = max(0, min(80, int(gain if gain is not None else cfg.get("hw_gain", 40))))
+
+            if resolved_engine == "fast":
+                ok_fast, _reason = config.has_fast_stt(cfg)
+                if not ok_fast:
+                    raise RuntimeError(
+                        "Fast Mode needs a Silently Cloud access code (enter it in Setup) or a Soniox key in Advanced settings."
+                    )
+            elif resolved_engine == "personal":
+                if cfg.get("mode", "cloud") == "cloud":
+                    rec_url, tok = config.active_endpoint(cfg)
+                    if not rec_url or not tok:
+                        raise RuntimeError("Configure and verify your Silently Cloud access code first.")
+                elif not str(cfg.get("self_hosted_url") or "").strip() and not str(cfg.get("self_hosted_tags") or "").strip():
+                    raise RuntimeError("Train your personal voice model first to use Personal Mode.")
+
+            with self.lock:
+                old = self.procs.get("live")
+                cur_engine = self._live_engine
+                cur_style = self._live_style
+            if old and old.poll() is None:
+                _wait_for_port(8790, old, "Silently live app", timeout=10.0, log_name="live")
+                if self.desktop_bridge.connected:
+                    cur_st = self.desktop_bridge.status()
+                    if cur_st.get("engine") != resolved_engine:
+                        self.desktop_bridge.send_ws({"type": "set_engine", "engine": resolved_engine})
+                    if speech_style is not None and cur_st.get("speech_style") != style:
+                        self.desktop_bridge.send_ws({"type": "set_speech_style", "speech_style": style})
+                    if gain is not None:
+                        self.desktop_bridge.send_ws({"type": "set_gain", "gain": g})
+                    with self.lock:
+                        self._live_engine = resolved_engine
+                        if speech_style is not None:
+                            self._live_style = style
+                    return self._mode_url(8790)
+                engine_differs = bool(cur_engine and cur_engine != resolved_engine)
+                style_differs = bool(speech_style is not None and cur_style and cur_style != style)
+                if not engine_differs and not style_differs:
+                    return self._mode_url(8790)
+                self.stop_live()
+
             mode = cfg.get("mode", "cloud")
             worker_env = None
-            if mode == "cloud":
+            link_args = self._link_args(cfg)
+
+            if resolved_engine == "fast":
+                args = ["--engine", "fast", "--speech-style", style, "--gain", str(g), "--no-browser"]
+                rec_url, tok = config.active_endpoint(cfg)
+                if mode == "cloud" and rec_url and tok:
+                    args.extend(["--url", rec_url])
+                    worker_env = {**os.environ, "SILENTLY_TOKEN": tok}
+                args.extend(link_args)
+                if self.fake:
+                    args.append("--fake")
+                cmd = _worker_cmd("silently.demo.web", *args)
+            elif mode == "cloud":
                 rec_url, tok = config.active_endpoint(cfg)
                 if not rec_url or not tok:
                     raise RuntimeError("Configure and verify your Silently Cloud access code first.")
-                args = ["--url", rec_url, "--no-browser"]
+                args = [
+                    "--url", rec_url,
+                    "--engine", "personal",
+                    "--speech-style", style,
+                    "--gain", str(g),
+                    "--no-browser",
+                ]
+                args.extend(link_args)
                 if self.fake:
                     args.append("--fake")
                 cmd = _worker_cmd("silently.demo.web", *args)
                 worker_env = {**os.environ, "SILENTLY_TOKEN": tok}
             else:
-                args = ["--no-browser"]
+                self_url = str(cfg.get("self_hosted_url") or "").strip()
+                args = [
+                    "--engine", "personal",
+                    "--speech-style", style,
+                    "--gain", str(g),
+                    "--no-browser",
+                ]
+                args.extend(link_args)
                 if self.fake:
                     args.append("--fake")
-                cmd = _worker_cmd("silently.demo.runner", *args)
+                if self_url:
+                    cmd = _worker_cmd("silently.demo.web", "--url", self_url, *args)
+                else:
+                    cmd = _worker_cmd("silently.demo.runner", *args)
 
             self.stop_mic()
             self.stop_enroll()
-            with self.lock:
-                old = self.procs.get("live")
-            if old and old.poll() is None:
-                _wait_for_port(8790, old, "Silently live app", timeout=10.0, log_name="live")
-                return self._mode_url(8790)
 
             log_path = os.path.join(LOGS_DIR, "live.log")
             log_offset = os.path.getsize(log_path) if os.path.exists(log_path) else 0
             proc = _popen_worker(cmd, "live", env=worker_env)
             with self.lock:
                 self.procs["live"] = proc
+                self._live_engine = resolved_engine
+                self._live_style = style
             try:
                 _wait_for_port(8790, proc, "Silently live app", timeout=22.0, log_name="live", log_offset=log_offset)
             except Exception:
                 with self.lock:
                     if self.procs.get("live") is proc:
                         self.procs.pop("live", None)
+                        self._live_engine = ""
+                        self._live_style = ""
                 raise
             return self._mode_url(8790)
 
-    def start_mic(self, device: str = "", monitor: bool = False, hw_gain: int = 40) -> dict:
+    def start_mic(self, device: str = "", monitor: bool = False, hw_gain: int | None = None) -> dict:
         with self._lifecycle_lock:
+            cfg = config.load()
+            g = max(0, min(80, int(hw_gain if hw_gain is not None else cfg.get("hw_gain", 40))))
+            ble_addr = str(cfg.get("ble_address") or "").strip()
+            usb_port, _ = _safe_usb_port()
+            link = "usb" if (not self.fake and usb_port and not ble_addr) else "ble"
             self.stop_enroll()
             self.stop_live()
             self.stop_mic()
             dev = mic.resolve_device(device, monitor=monitor)
-            bridge = mic.MicBridge(device=dev, hw_gain=hw_gain, fake=self.fake)
+            bridge = mic.MicBridge(
+                device=dev,
+                hw_gain=g,
+                link=link,
+                port=usb_port if link == "usb" else None,
+                fake=self.fake,
+                ble_address=ble_addr,
+            )
             bridge.start()
             self.mic_bridge = bridge
             self.mic_device_name = dev["name"]
@@ -686,21 +1008,148 @@ class HubState:
         return {
             "running": running,
             "device": self.mic_device_name if running else "",
+            "hw_gain": b.hw_gain if b is not None else int(config.load().get("hw_gain", 40)),
             "rms_dbfs": round(b.rms_dbfs, 1) if b else -120.0,
             "error": b.error if b else "",
+            "band": b.telemetry() if b is not None else {},
         }
 
+    def active_band(self) -> dict:
+        if self.is_live_running():
+            live_band = self.desktop_bridge.status().get("band") or {}
+            if live_band:
+                return dict(live_band)
+        b = self.mic_bridge
+        if b is not None:
+            return dict(b.telemetry() or {})
+        return {}
+
+    def set_band_gain(self, gain: int) -> dict:
+        g = max(0, min(80, int(gain)))
+        config.save({"hw_gain": g})
+        applied_live = False
+        if self.is_live_running() and self.desktop_bridge.connected:
+            applied_live = bool(self.desktop_bridge.send_ws({"type": "set_gain", "gain": g}))
+        elif self.mic_bridge is not None:
+            self.mic_bridge.set_hw_gain(g)
+            applied_live = True
+        elif self.is_enroll_running():
+            try:
+                req = urllib.request.Request(
+                    "http://127.0.0.1:8771/gain",
+                    data=json.dumps({"gain": g}).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "Host": "127.0.0.1:8771"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=2.0) as resp:
+                    resp.read()
+                applied_live = True
+            except Exception:
+                pass
+        return {"ok": True, "gain": g, "applied_live": applied_live}
+
+    def reboot_band(self) -> dict:
+        with self._lifecycle_lock:
+            if self.is_live_running() and self.desktop_bridge.connected:
+                self.desktop_bridge.send_ws({"type": "reboot_band"})
+                return {"ok": True, "message": "Restart command sent to your Silently band."}
+            if self.mic_bridge is not None:
+                self.mic_bridge.reboot_band()
+                return {"ok": True, "message": "Restart command sent to your Silently band."}
+            if self.is_enroll_running():
+                self.stop_enroll()
+            cfg = config.load()
+            ble_addr = str(cfg.get("ble_address") or "").strip()
+            usb_port, _ = _safe_usb_port()
+            link = "usb" if (not self.fake and usb_port) else "ble"
+            b = board.Board(
+                port=usb_port if link == "usb" else None,
+                fake=self.fake,
+                link=link,
+                address=ble_addr,
+            )
+            try:
+                b.reboot()
+                time.sleep(0.15)
+            finally:
+                b.close()
+            return {"ok": True, "message": "Restart command sent to your Silently band."}
+
+    def enter_band_dfu(self) -> dict:
+        with self._lifecycle_lock:
+            usb_port, boot_port = _safe_usb_port()
+            if boot_port:
+                return {
+                    "ok": True,
+                    "message": f"Band is already in USB firmware-upload mode ({boot_port}).",
+                }
+            if not usb_port and not self.fake:
+                raise RuntimeError(
+                    "Firmware upload mode (DFU) requires a USB-C data cable. Plug your band in over USB-C and try again."
+                )
+            self.stop_mic()
+            self.stop_live()
+            self.stop_enroll()
+            b = board.Board(port=usb_port or None, fake=self.fake, link="usb")
+            try:
+                b.enter_dfu()
+                time.sleep(0.15)
+            finally:
+                b.close()
+            return {
+                "ok": True,
+                "message": "Band is rebooting into USB firmware-upload mode (the XIAO-SENSE drive will mount shortly).",
+            }
+
     def desktop_status(self) -> dict:
-        return {
-            **self.desktop_bridge.status(),
-            "live_running": self.is_live_running(),
+        cfg = config.load()
+        bridge_st = self.desktop_bridge.status()
+        live_running = self.is_live_running()
+        mic_st = self.mic_status()
+        band = dict(bridge_st.get("band") or {}) if live_running else {}
+        if not band and mic_st.get("running"):
+            band = dict(mic_st.get("band") or {})
+        has_fast, fast_src = config.has_fast_stt(cfg)
+        engine = (
+            bridge_st.get("engine")
+            if (live_running and bridge_st.get("connected"))
+            else cfg.get("recognition_engine", "auto")
+        )
+        speech_style = (
+            bridge_st.get("speech_style")
+            if (live_running and bridge_st.get("connected"))
+            else cfg.get("speech_style", "whisper")
+        )
+        hw_gain = (
+            int(band["gain"])
+            if band.get("gain") is not None
+            else (int(mic_st["hw_gain"]) if mic_st.get("running") else int(cfg.get("hw_gain", 40)))
+        )
+        band_id = str(band.get("id") or cfg.get("band_id") or "")
+        res = {
+            **bridge_st,
+            "band": band,
+            "engine": engine,
+            "speech_style": speech_style,
+            "hw_gain": hw_gain,
+            "ble_address": str(band.get("ble_address") or cfg.get("ble_address") or ""),
+            "band_id": band_id,
+            "has_fast_stt": bool(has_fast),
+            "fast_stt_source": fast_src if has_fast else "",
+            "has_soniox_key": _has_soniox_key(),
+            "speech_styles": config.SPEECH_STYLES,
+            "live_running": live_running,
             "enroll_running": self.is_enroll_running(),
-            "mic": self.mic_status(),
+            "mic": mic_st,
             "is_frozen": IS_FROZEN,
             "setup_port": self.setup_port,
             "version": self.updater.current_version,
             "update": self.updater.status(),
         }
+        if not live_running and mic_st.get("running"):
+            rms = float(mic_st.get("rms_dbfs", -120.0))
+            res["level"] = max(0.0, min(1.0, (rms + 55.0) / 45.0))
+        return res
 
     def shutdown(self):
         with self._lifecycle_lock:
@@ -829,6 +1278,7 @@ def create_setup_server(
                     cs = hub.fetch_cloud_status(cfg, timeout=6.0)
                     cloud_loading = False
                 n_takes, summary = count_takes(cfg.get("speaker_name", ""))
+                desk = hub.desktop_status()
                 self.send_json({
                     "config": _public_config(cfg),
                     "cloud_status": cs,
@@ -836,9 +1286,20 @@ def create_setup_server(
                     "takes_count": n_takes,
                     "takes_summary": summary,
                     "train_running": hub.train_running,
+                    "train_status": hub.train_status,
                     "train_log": "\n".join(hub.train_lines),
+                    "band": desk["band"],
+                    "engine": desk["engine"],
+                    "speech_style": desk["speech_style"],
+                    "hw_gain": desk["hw_gain"],
+                    "ble_address": desk["ble_address"],
+                    "band_id": desk["band_id"],
+                    "has_fast_stt": desk["has_fast_stt"],
+                    "fast_stt_source": desk["fast_stt_source"],
+                    "has_soniox_key": desk["has_soniox_key"],
+                    "speech_styles": config.SPEECH_STYLES,
                     "is_desktop": hub.is_desktop,
-                    "desktop": hub.desktop_status(),
+                    "desktop": desk,
                     "version": hub.updater.current_version,
                     "update": hub.updater.status(),
                 })
@@ -852,7 +1313,8 @@ def create_setup_server(
                 self.send_json({"cloud_status": cs, "config": _public_config(cfg)})
                 return
             if parsed.path == "/api/desktop/status":
-                hub.desktop_bridge.start()
+                if hub.is_desktop:
+                    hub.desktop_bridge.start()
                 self.send_json(hub.desktop_status())
                 return
             if parsed.path == "/api/takes":
@@ -863,13 +1325,16 @@ def create_setup_server(
             if parsed.path == "/api/train/status":
                 self.send_json({"running": hub.train_running, "status": hub.train_status, "log": "\n".join(hub.train_lines)})
                 return
-            if parsed.path == "/api/band/detect":
+            if parsed.path in ("/api/band/detect", "/api/detect-band"):
                 qs = parse_qs(parsed.query)
                 scan_ble = qs.get("ble", ["1"])[0] not in ("0", "false", "no")
                 self.send_json(detect_band(scan_ble=scan_ble))
                 return
+            if parsed.path == "/api/mic/status":
+                self.send_json(hub.mic_status())
+                return
             if parsed.path == "/api/mic/devices":
-                devs = mic.list_output_devices()
+                devs = mic.list_clean_output_devices()
                 cable = mic.find_virtual_cable()
                 self.send_json({
                     "devices": devs,
@@ -902,14 +1367,42 @@ def create_setup_server(
                             return
                     if body.get("anthropic_key"):
                         _write_env_key("ANTHROPIC_API_KEY", body["anthropic_key"])
+                    if body.get("soniox_key"):
+                        _write_env_key("SONIOX_API_KEY", body["soniox_key"])
+                    cleaned_body = dict(body)
+                    cleaned_body.pop("anthropic_key", None)
+                    cleaned_body.pop("soniox_key", None)
+                    if "recognition_engine" in cleaned_body:
+                        eng = str(cleaned_body["recognition_engine"] or "").strip().lower()
+                        if eng not in ("auto", "fast", "personal"):
+                            self.send_json({"error": "recognition_engine must be 'auto', 'fast', or 'personal'"}, 400)
+                            return
+                        cleaned_body["recognition_engine"] = eng
+                    if "speech_style" in cleaned_body:
+                        st = str(cleaned_body["speech_style"] or "").strip().lower()
+                        if st not in config.SPEECH_STYLES:
+                            self.send_json({"error": f"Unknown speech_style: {st!r}"}, 400)
+                            return
+                        cleaned_body["speech_style"] = st
+                    if "hw_gain" in cleaned_body and cleaned_body["hw_gain"] is not None:
+                        try:
+                            cleaned_body["hw_gain"] = max(0, min(80, int(cleaned_body["hw_gain"])))
+                        except (TypeError, ValueError):
+                            self.send_json({"error": "hw_gain must be an integer between 0 and 80"}, 400)
+                            return
+                    if "ble_address" in cleaned_body and cleaned_body["ble_address"] is not None:
+                        cleaned_body["ble_address"] = str(cleaned_body["ble_address"]).strip()
+                    if "band_id" in cleaned_body and cleaned_body["band_id"] is not None:
+                        cleaned_body["band_id"] = str(cleaned_body["band_id"]).strip()
+
                     existing = config.load()
                     merged = dict(existing)
-                    for k, v in body.items():
+                    for k, v in cleaned_body.items():
                         if k in config.DEFAULTS:
                             merged[k] = v.rstrip("/") if k == "cloud_url" and isinstance(v, str) else v
 
                     # Verify cloud credentials BEFORE persisting a new token so bad codes never overwrite good ones
-                    verifying_new_token = bool(body.get("cloud_token"))
+                    verifying_new_token = bool(cleaned_body.get("cloud_token"))
                     cs = None
                     if merged.get("mode") == "cloud" and merged.get("cloud_url") and merged.get("cloud_token"):
                         try:
@@ -920,15 +1413,33 @@ def create_setup_server(
                         self.send_json({"config": _public_config(existing), "cloud_status": cs})
                         return
 
-                    updates = dict(body)
+                    updates = dict(cleaned_body)
                     if cs and not cs.get("error") and cs.get("speaker_id"):
                         updates["speaker_name"] = cs["speaker_id"]
                     cfg = config.save(updates)
                     if verifying_new_token or merged.get("mode") == "cloud":
                         with hub.lock:
                             hub._last_cloud_status = cs
-                    if any(k in updates for k in ("typer_enabled", "typer_plain", "pill_enabled", "ptt_hotkey")):
+                    if any(
+                        k in updates
+                        for k in (
+                            "typer_enabled",
+                            "typer_plain",
+                            "pill_enabled",
+                            "ptt_hotkey",
+                            "recognition_engine",
+                            "speech_style",
+                        )
+                    ):
                         hub.desktop_bridge.reload_config()
+                    if "hw_gain" in updates and (
+                        (hub.is_live_running() and hub.desktop_bridge.connected)
+                        or hub.mic_bridge is not None
+                        or hub.is_enroll_running()
+                    ):
+                        hub.set_band_gain(updates["hw_gain"])
+                    if "speech_style" in updates and hub.is_live_running() and hub.desktop_bridge.connected:
+                        hub.desktop_bridge.send_ws({"type": "set_speech_style", "speech_style": updates["speech_style"]})
                     self.send_json({"config": _public_config(cfg), "cloud_status": cs})
                     return
                 if path == "/api/desktop/settings":
@@ -1000,7 +1511,16 @@ def create_setup_server(
                     self.send_json({"ok": True})
                     return
                 if path == "/api/launch/enroll":
-                    url = hub.launch_enroll(body.get("speaker", ""))
+                    qs = parse_qs(urlsplit(self.path).query)
+                    target_val = body.get("target") if "target" in body else qs.get("target", [None])[0]
+                    pack_val = body.get("pack") if "pack" in body else qs.get("pack", [None])[0]
+                    url = hub.launch_enroll(
+                        body.get("speaker", ""),
+                        speech_style=body.get("speech_style"),
+                        gain=body.get("gain"),
+                        target=target_val,
+                        pack=pack_val,
+                    )
                     self.send_json({"url": url})
                     return
                 if path == "/api/train":
@@ -1008,14 +1528,31 @@ def create_setup_server(
                     self.send_json({"ok": True})
                     return
                 if path == "/api/launch/live":
-                    url = hub.launch_live()
+                    url = hub.launch_live(
+                        engine=body.get("engine"),
+                        speech_style=body.get("speech_style"),
+                        gain=body.get("gain"),
+                    )
                     self.send_json({"url": url})
                     return
+                if path == "/api/band/gain":
+                    if not isinstance(body, dict) or "gain" not in body:
+                        self.send_json({"error": "Missing 'gain' integer (0..80)"}, 400)
+                        return
+                    self.send_json(hub.set_band_gain(int(body["gain"])))
+                    return
+                if path == "/api/band/reboot":
+                    self.send_json(hub.reboot_band())
+                    return
+                if path == "/api/band/dfu":
+                    self.send_json(hub.enter_band_dfu())
+                    return
                 if path == "/api/mic/start":
+                    raw_gain = body.get("hw_gain")
                     st = hub.start_mic(
                         device=str(body.get("device", "")),
                         monitor=bool(body.get("monitor", False)),
-                        hw_gain=int(body.get("hw_gain", 40)),
+                        hw_gain=int(raw_gain) if raw_gain is not None else None,
                     )
                     self.send_json(st)
                     return

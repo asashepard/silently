@@ -240,3 +240,64 @@ RICH_FAST_OPEN_SLOTS = RICH_FAST_OPEN.replace(
     "How to decide:", "You also get the same list word by word: places where the recognizers agree are very likely right, bracketed places are where they disagree, "
     "and any option there may be the true word even with a small share.\nHow to decide:")
 assert RICH_FAST_OPEN_SLOTS != RICH_FAST_OPEN
+
+
+# Speech-style-aware acoustic-error priors for callers / server (default "silent" keeps CHANNEL_OPEN unchanged)
+CHANNEL_WHISPER = (
+    "A speech recognizer is reading WHISPERED speech picked up by a microphone on the speaker's throat: the speaker "
+    "whispers softly with airflow and no vocal-cord voicing. Its guesses keep the rhythm, syllables and most vowels, "
+    "but frequently confuse voiced/unvoiced consonant pairs (b/p, d/t, g/k, v/f, z/s, j/ch) and drop soft word endings "
+    "or quiet function words. Its built-in language model prefers common phrases, so rare words (names, technical words, "
+    "foreign words) get replaced by common sound-alikes.\n"
+    "Sentences are spoken English on any topic; names of people, places and products are common. Style: sentence case, "
+    "final punctuation, numbers written as words, contractions (I'm, don't, we'd)."
+)
+
+CHANNEL_DYSPHONIC = (
+    "A speech recognizer is reading DYSPHONIC or DYSARTHRIC speech picked up by a microphone on the speaker's throat "
+    "(e.g. spasmodic dysphonia, vocal breaks, strained or breathy phonation, or slurred articulation). Because vocal "
+    "spasms and intermittent voicing can split words, soften consonants, or vary speaking pace, the recognizer may "
+    "mishear strained vowels, confuse consonants (b/p/m, t/d/n/l, k/g, s/z/sh/ch/j, f/v/th), split or merge adjacent "
+    "words around a vocal break, or invent a generic ending. Its built-in language model prefers common phrases, so "
+    "rare words (names, technical words, foreign words) get replaced by common sound-alikes.\n"
+    "Sentences are spoken English on any topic; names of people, places and products are common. Style: sentence case, "
+    "final punctuation, numbers written as words, contractions (I'm, don't, we'd)."
+)
+
+CHANNEL_CUSTOM = (
+    "A speech recognizer is reading soft, whispered, or atypical speech picked up by a microphone on the speaker's "
+    "throat. Its guesses preserve rhythm, syllable count and general vowel structure, but may confuse consonants that "
+    "sound similar through skin conduction (b/p/m, t/d/n/l, k/g/ng, s/z/sh/ch/j, f/v/th) or miss quiet word endings. "
+    "Its built-in language model prefers common phrases, so rare words (names, technical words, foreign words) get "
+    "replaced by common sound-alikes.\n"
+    "Sentences are spoken English on any topic; names of people, places and products are common. Style: sentence case, "
+    "final punctuation, numbers written as words, contractions (I'm, don't, we'd)."
+)
+
+CHANNEL_BY_STYLE = {
+    "silent": CHANNEL_OPEN,
+    "whisper": CHANNEL_WHISPER,
+    "dysphonic": CHANNEL_DYSPHONIC,
+    "custom": CHANNEL_CUSTOM,
+}
+
+
+def channel_for_style(speech_style: str | None = None) -> str:
+    """Return the acoustic-channel description for a speech style (defaults to 'silent' / CHANNEL_OPEN)."""
+    if not speech_style:
+        return CHANNEL_BY_STYLE["silent"]
+    return CHANNEL_BY_STYLE.get(speech_style.strip().lower(), CHANNEL_BY_STYLE["silent"])
+
+
+def judge_prompt(base: str = RICH_FAST_OPEN, speech_style: str | None = None) -> str:
+    """Return a judge system prompt adapted for `speech_style`, preserving exact `base` when omitted or 'silent'."""
+    if not speech_style or speech_style.strip().lower() == "silent":
+        return base
+    channel = channel_for_style(speech_style)
+    for orig in (CHANNEL_OPEN, CHANNEL_DOM, CHANNEL_NJ, P.CHANNEL):
+        if orig in base:
+            return base.replace(orig, channel, 1)
+    return channel + "\n\n" + base
+
+
+RICH_FAST_BY_STYLE = {style: judge_prompt(RICH_FAST_OPEN, style) for style in CHANNEL_BY_STYLE}

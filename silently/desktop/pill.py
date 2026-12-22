@@ -16,6 +16,7 @@ import gc
 import json
 import math
 import os
+import re
 import sys
 import threading
 import time
@@ -40,6 +41,13 @@ BLUE_HI = "#60a5fa"
 BLUE_TEXT = "#93c5fd"
 MUTED_BAR = "#63636b"
 ERR_TEXT = "#f87171"
+WARN_TEXT = "#f59e0b"
+
+_PILL_CMD_PAUSE_RESUME = 2001
+_PILL_CMD_SWITCH_ENGINE = 2002
+_PILL_CMD_STOP = 2003
+_PILL_CMD_OPEN = 2004
+_PILL_CMD_HIDE = 2005
 
 PILL_MIN_W = 208
 PILL_MAX_W = 340
@@ -248,6 +256,19 @@ if sys.platform == "win32":
     _user32.SystemParametersInfoW.restype = wintypes.BOOL
     _user32.DrawTextW.argtypes = [wintypes.HDC, wintypes.LPCWSTR, ctypes.c_int, ctypes.POINTER(wintypes.RECT), wintypes.UINT]
     _user32.DrawTextW.restype = ctypes.c_int
+    _user32.CreatePopupMenu.argtypes = []
+    _user32.CreatePopupMenu.restype = wintypes.HMENU
+    _user32.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR]
+    _user32.AppendMenuW.restype = wintypes.BOOL
+    _user32.TrackPopupMenu.argtypes = [
+        wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, wintypes.HWND, ctypes.c_void_p,
+    ]
+    _user32.TrackPopupMenu.restype = wintypes.BOOL
+    _user32.DestroyMenu.argtypes = [wintypes.HMENU]
+    _user32.DestroyMenu.restype = wintypes.BOOL
+    _user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    _user32.SetForegroundWindow.restype = wintypes.BOOL
 
     _gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
     _gdi32.CreateCompatibleDC.restype = wintypes.HDC
@@ -348,11 +369,54 @@ def _capsule_polygon(x0: float, y0: float, x1: float, y1: float, steps: int = 18
     return pts
 
 
+def _sanitize_pill_error(raw: str) -> str:
+    """Keep pill error text concise and free of raw tracebacks, JSON blobs, or stack frames."""
+    text = str(raw or "").strip()
+    if not text:
+        return "Check band connection"
+    low = text.lower()
+    if "pdm=err" in low or "band microphone error" in low:
+        return "Band mic error"
+    if "402" in low or "insufficient credit" in low or "out of credit" in low:
+        return "Out of Cloud credits"
+    if "401" in low or "invalid access code" in low or "invalid token" in low:
+        return "Check access code"
+    if "bluetooth" in low and any(k in low for k in ("unauthorized", "not authorized", "permission")):
+        return "Enable Bluetooth access"
+    if "bluetooth" in low and any(k in low for k in ("turned off", "powered off", "powered_off")):
+        return "Bluetooth is off"
+    if "band signal lost" in low or ("couldn't find" in low and "bluetooth" in low):
+        return "Band signal lost"
+    if "traceback" in low or "file \"" in low:
+        return "Session error · Open app"
+    # Take first non-empty line, strip JSON blocks and exception prefixes
+    line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    line = re.sub(r"\{[^{}]*\}", "", line)
+    for prefix in ("RuntimeError:", "ValueError:", "OSError:", "Exception:", "SystemExit:"):
+        if line.startswith(prefix):
+            line = line[len(prefix):].strip()
+    line = " ".join(line.split()).strip(" :-")
+    if not line or line.startswith("{"):
+        return "Check band connection"
+    return line[:48]
+
+
 class FloatingPill:
     """Thread-safe controller for the floating dictation pill."""
 
-    def __init__(self, on_open_window: Callable[[], None] | None = None):
+    def __init__(
+        self,
+        on_open_window: Callable[[], None] | None = None,
+        on_toggle_pause_resume: Callable[[bool], None] | None = None,
+        on_switch_engine: Callable[[str], None] | None = None,
+        on_stop_dictating: Callable[[], None] | None = None,
+        on_hide_pill: Callable[[], None] | None = None,
+    ):
         self._on_open_window = on_open_window
+        self._on_toggle_pause_resume = on_toggle_pause_resume
+        self._on_switch_engine = on_switch_engine
+        self._on_stop_dictating = on_stop_dictating
+        self._on_hide_pill = on_hide_pill
         self._lock = threading.Lock()
         self._state: dict = {
             "connected": False,
@@ -362,6 +426,9 @@ class FloatingPill:
             "paused": False,
             "handsfree": True,
             "phase": "offline",
+            "engine": "personal",
+            "speech_style": "whisper",
+            "band": {},
             "level": 0.0,
             "last_text": "",
             "last_text_at": 0.0,
@@ -486,10 +553,23 @@ class FloatingPill:
         if not should_show:
             return False, "", INK_SOFT, "offline", 0.0
 
+        band = st.get("band") if isinstance(st.get("band"), dict) else {}
+        if band.get("pdm") == "err":
+            return True, "Band mic error", ERR_TEXT, "error", 0.0
+
         phase = str(st.get("phase") or "offline").lower()
+        engine = str(st.get("engine") or "").strip().lower()
         level = max(0.0, min(1.0, float(st.get("level") or 0.0)))
         last_text = " ".join(str(st.get("last_text") or "").split())
         last_text_at = float(st.get("last_text_at") or 0.0)
+
+        batt = band.get("battery")
+        low_batt = bool(
+            band.get("low_battery")
+            and not band.get("vbus")
+            and batt is not None
+            and int(batt) < 15
+        )
 
         showing_preview = False
         if last_text:
@@ -500,31 +580,41 @@ class FloatingPill:
 
         if not live_active and mic_active:
             mode_kind = "listening"
-            label_text = last_text if showing_preview else "Mic live"
-            label_color = INK_PRIMARY if showing_preview else TEAL
-            return True, label_text, label_color, mode_kind, level
+            if showing_preview:
+                return True, last_text, INK_PRIMARY, mode_kind, level
+            if low_batt:
+                return True, f"Low battery · {int(batt)}%", WARN_TEXT, mode_kind, level
+            return True, "Wireless Mic · Live", TEAL, mode_kind, level
 
         if phase == "error" or st.get("last_error"):
             mode_kind = "error"
-            default_label = str(st.get("last_error") or "Check band connection")
+            default_label = _sanitize_pill_error(str(st.get("last_error") or ""))
             default_color = ERR_TEXT
         elif phase == "reading":
             mode_kind = "reading"
-            default_label, default_color = "Reading...", BLUE_TEXT
+            default_label, default_color = "Transcribing...", BLUE_TEXT
         elif phase == "holding":
             mode_kind = "holding"
             default_label, default_color = "Listening...", TEAL
         elif phase == "listening" or (live_active and not st.get("paused") and st.get("handsfree", True) and phase != "paused"):
             mode_kind = "listening"
-            default_label, default_color = "Listening · Hands-free", "#e4e4e7"
+            if low_batt:
+                default_label, default_color = f"Low battery · {int(batt)}%", WARN_TEXT
+            else:
+                default_label = "Fast · Listening" if engine == "fast" else "Listening"
+                default_color = "#e4e4e7"
         elif phase == "paused" or st.get("paused") or not st.get("handsfree", True):
             mode_kind = "paused"
-            hk = format_hotkey(st.get("ptt_hotkey"))
-            default_label = f"Hold {hk} to talk" if hk else "Paused"
-            default_color = INK_SOFT
+            if low_batt:
+                default_label, default_color = f"Low battery · {int(batt)}%", WARN_TEXT
+            else:
+                hk = format_hotkey(st.get("ptt_hotkey"))
+                default_label = f"Hold {hk} to talk" if hk else "Paused"
+                default_color = INK_SOFT
         else:
             mode_kind = "paused"
-            default_label, default_color = "Silently ready", INK_SOFT
+            default_label = f"Low battery · {int(batt)}%" if low_batt else "Silently ready"
+            default_color = WARN_TEXT if low_batt else INK_SOFT
 
         if showing_preview:
             return True, last_text, INK_PRIMARY, mode_kind, level
@@ -553,6 +643,83 @@ class FloatingPill:
         cb = self._on_open_window
         if cb is not None:
             threading.Thread(target=cb, name="pill-open-window", daemon=True).start()
+
+    def _dispatch_cb(self, cb: Callable | None, *args) -> None:
+        if cb is None:
+            return
+        threading.Thread(target=cb, args=args, name="pill-action", daemon=True).start()
+
+    def _handle_context_cmd(self, cmd_id: int) -> None:
+        with self._lock:
+            st = dict(self._state)
+        if cmd_id == _PILL_CMD_PAUSE_RESUME:
+            paused_mode = bool(st.get("paused")) or not bool(st.get("handsfree", True)) or st.get("phase") == "paused"
+            self._dispatch_cb(self._on_toggle_pause_resume, bool(paused_mode))
+        elif cmd_id == _PILL_CMD_SWITCH_ENGINE:
+            cur_eng = str(st.get("engine") or "personal").strip().lower()
+            target_eng = "personal" if cur_eng == "fast" else "fast"
+            self._dispatch_cb(self._on_switch_engine, target_eng)
+        elif cmd_id == _PILL_CMD_STOP:
+            self._dispatch_cb(self._on_stop_dictating)
+        elif cmd_id == _PILL_CMD_OPEN:
+            self._fire_open_window()
+        elif cmd_id == _PILL_CMD_HIDE:
+            self._dispatch_cb(self._on_hide_pill)
+
+    def _win32_show_context_menu(self, hwnd: int) -> None:
+        with self._lock:
+            st = dict(self._state)
+        hmenu = _user32.CreatePopupMenu()
+        if not hmenu:
+            return
+        MF_STRING = 0x0000
+        MF_SEPARATOR = 0x0800
+        TPM_RIGHTBUTTON = 0x0002
+        TPM_RETURNCMD = 0x0100
+        TPM_NONOTIFY = 0x0080
+        WM_NULL = 0x0000
+        cmd = 0
+        try:
+            live_active = bool(st.get("live_running") or st.get("running"))
+            if live_active:
+                paused_mode = bool(st.get("paused")) or not bool(st.get("handsfree", True)) or st.get("phase") == "paused"
+                _user32.AppendMenuW(
+                    hmenu,
+                    MF_STRING,
+                    _PILL_CMD_PAUSE_RESUME,
+                    "Resume Hands-Free" if paused_mode else "Pause Listening",
+                )
+                cur_eng = str(st.get("engine") or "personal").strip().lower()
+                _user32.AppendMenuW(
+                    hmenu,
+                    MF_STRING,
+                    _PILL_CMD_SWITCH_ENGINE,
+                    "Switch to Personal Voice" if cur_eng == "fast" else "Switch to Fast Mode",
+                )
+            _user32.AppendMenuW(hmenu, MF_STRING, _PILL_CMD_STOP, "Stop")
+            _user32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
+            _user32.AppendMenuW(hmenu, MF_STRING, _PILL_CMD_OPEN, "Open Silently")
+            _user32.AppendMenuW(hmenu, MF_STRING, _PILL_CMD_HIDE, "Hide Pill")
+
+            pt = wintypes.POINT()
+            _user32.GetCursorPos(ctypes.byref(pt))
+            _user32.SetForegroundWindow(hwnd)
+            cmd = int(
+                _user32.TrackPopupMenu(
+                    hmenu,
+                    TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
+                    pt.x,
+                    pt.y,
+                    0,
+                    hwnd,
+                    None,
+                )
+            )
+            _user32.PostMessageW(hwnd, WM_NULL, 0, 0)
+        finally:
+            _user32.DestroyMenu(hmenu)
+        if cmd:
+            self._handle_context_cmd(cmd)
 
     # ------------------------------------------------------------------ Win32 UpdateLayeredWindow engine
 
@@ -875,6 +1042,7 @@ class FloatingPill:
         WM_LBUTTONDOWN = 0x0201
         WM_LBUTTONUP = 0x0202
         WM_LBUTTONDBLCLK = 0x0203
+        WM_RBUTTONUP = 0x0205
         WM_CAPTURECHANGED = 0x0215
         WM_APP_QUIT = 0x8002
 
@@ -933,6 +1101,12 @@ class FloatingPill:
                     self._dragging = False
                     _user32.ReleaseCapture()
                 self._fire_open_window()
+                return 0
+            if msg == WM_RBUTTONUP:
+                if self._dragging:
+                    self._dragging = False
+                    _user32.ReleaseCapture()
+                self._win32_show_context_menu(hwnd)
                 return 0
             if msg in (WM_APP_QUIT, WM_CLOSE):
                 _user32.KillTimer(hwnd, 1)
@@ -1054,6 +1228,9 @@ class FloatingPill:
             canvas.bind("<ButtonPress-1>", self._tk_on_press)
             canvas.bind("<B1-Motion>", self._tk_on_drag)
             canvas.bind("<Double-Button-1>", lambda _e: self._fire_open_window())
+            canvas.bind("<Button-3>", self._tk_show_context_menu)
+            if sys.platform == "darwin":
+                canvas.bind("<Button-2>", self._tk_show_context_menu)
 
             self._tk_apply_geometry(self._cur_w, force=True)
             root.withdraw()
@@ -1085,6 +1262,36 @@ class FloatingPill:
         self._offset_x = self._drag_orig_ox + (int(event.x_root) - self._drag_start_pt[0])
         self._offset_y = self._drag_orig_oy + (int(event.y_root) - self._drag_start_pt[1])
         self._tk_apply_geometry(self._cur_w, force=True)
+
+    def _tk_show_context_menu(self, event) -> None:
+        root = self._root
+        if root is None:
+            return
+        import tkinter as tk
+
+        with self._lock:
+            st = dict(self._state)
+        menu = tk.Menu(root, tearoff=0)
+        live_active = bool(st.get("live_running") or st.get("running"))
+        if live_active:
+            paused_mode = bool(st.get("paused")) or not bool(st.get("handsfree", True)) or st.get("phase") == "paused"
+            menu.add_command(
+                label="Resume Hands-Free" if paused_mode else "Pause Listening",
+                command=lambda: self._handle_context_cmd(_PILL_CMD_PAUSE_RESUME),
+            )
+            cur_eng = str(st.get("engine") or "personal").strip().lower()
+            menu.add_command(
+                label="Switch to Personal Voice" if cur_eng == "fast" else "Switch to Fast Mode",
+                command=lambda: self._handle_context_cmd(_PILL_CMD_SWITCH_ENGINE),
+            )
+        menu.add_command(label="Stop", command=lambda: self._handle_context_cmd(_PILL_CMD_STOP))
+        menu.add_separator()
+        menu.add_command(label="Open Silently", command=lambda: self._handle_context_cmd(_PILL_CMD_OPEN))
+        menu.add_command(label="Hide Pill", command=lambda: self._handle_context_cmd(_PILL_CMD_HIDE))
+        try:
+            menu.tk_popup(int(event.x_root), int(event.y_root))
+        finally:
+            menu.grab_release()
 
     def _tk_apply_geometry(self, pill_w_px: float, force: bool = False) -> None:
         root = self._root
@@ -1227,26 +1434,93 @@ class FloatingPill:
 
 def _run_worker(port: int, use_stdin: bool) -> None:
     """Standalone helper runner for macOS pywebview mode (polls local server or reads stdin JSON)."""
+    import urllib.error
     import urllib.request
 
     if sys.platform == "darwin":
         _hide_macos_dock_icon()
 
-    def open_win() -> None:
+    pill_holder: list[FloatingPill] = []
+    err_lock = threading.Lock()
+    err_state = {"msg": "", "until": 0.0}
+
+    def _surface_error(raw: str) -> None:
+        short = _sanitize_pill_error(raw)
+        with err_lock:
+            err_state["msg"] = short
+            err_state["until"] = time.monotonic() + 3.0
+        if pill_holder:
+            pill_holder[0].update_state({"last_error": short})
+
+    def _merge_transient_error(st: dict) -> dict:
+        if not isinstance(st, dict):
+            return st
+        with err_lock:
+            msg = err_state["msg"]
+            until = err_state["until"]
+            if msg and time.monotonic() < until:
+                if not st.get("last_error"):
+                    st = dict(st)
+                    st["last_error"] = msg
+            elif msg:
+                err_state["msg"] = ""
+                err_state["until"] = 0.0
+        return st
+
+    def _post_hub(path: str, payload: dict | None = None) -> None:
         if port <= 0:
             return
         try:
+            data = json.dumps(payload or {}).encode("utf-8")
             req = urllib.request.Request(
-                f"http://127.0.0.1:{port}/api/window/show",
-                data=b"{}",
+                f"http://127.0.0.1:{port}{path}",
+                data=data,
                 headers={"Content-Type": "application/json", "Host": f"127.0.0.1:{port}"},
                 method="POST",
             )
-            urllib.request.urlopen(req, timeout=1.5).read()
-        except Exception:
-            pass
+            with urllib.request.urlopen(req, timeout=2.0) as resp:
+                raw = resp.read().decode("utf-8", errors="replace").strip()
+                status = getattr(resp, "status", 200)
+                if not (200 <= status < 300):
+                    _surface_error(raw or f"HTTP {status}")
+                    return
+                if raw:
+                    try:
+                        obj = json.loads(raw)
+                        if isinstance(obj, dict) and (obj.get("ok") is False or obj.get("error")):
+                            _surface_error(str(obj.get("error") or "Action failed"))
+                    except ValueError:
+                        pass
+        except urllib.error.HTTPError as e:
+            err_text = ""
+            try:
+                raw = e.read().decode("utf-8", errors="replace").strip()
+                obj = json.loads(raw) if raw else {}
+                if isinstance(obj, dict) and obj.get("error"):
+                    err_text = str(obj["error"])
+                elif raw:
+                    err_text = raw
+            except Exception:
+                pass
+            _surface_error(err_text or f"HTTP {e.code}")
+        except Exception as e:
+            _surface_error(str(e) or "Could not reach Silently")
 
-    pill = FloatingPill(on_open_window=open_win)
+    def open_win() -> None:
+        _post_hub("/api/window/show", {})
+
+    def stop_active() -> None:
+        _post_hub("/api/live/stop", {})
+        _post_hub("/api/mic/stop", {})
+
+    pill = FloatingPill(
+        on_open_window=open_win,
+        on_toggle_pause_resume=lambda hf: _post_hub("/api/desktop/settings", {"handsfree": bool(hf)}),
+        on_switch_engine=lambda eng: _post_hub("/api/launch/live", {"engine": eng}),
+        on_stop_dictating=stop_active,
+        on_hide_pill=lambda: _post_hub("/api/desktop/settings", {"pill_enabled": False}),
+    )
+    pill_holder.append(pill)
 
     if use_stdin:
         def read_stdin():
@@ -1258,7 +1532,7 @@ def _run_worker(port: int, use_stdin: bool) -> None:
                     pill.stop()
                     return
                 try:
-                    pill.update_state(json.loads(line))
+                    pill.update_state(_merge_transient_error(json.loads(line)))
                 except Exception:
                     pass
             pill.stop()
@@ -1275,7 +1549,7 @@ def _run_worker(port: int, use_stdin: bool) -> None:
                 try:
                     req = urllib.request.Request(url, headers={"Host": f"127.0.0.1:{port}"})
                     with urllib.request.urlopen(req, timeout=1.0) as resp:
-                        pill.update_state(json.loads(resp.read().decode("utf-8")))
+                        pill.update_state(_merge_transient_error(json.loads(resp.read().decode("utf-8"))))
                     consecutive_failures = 0
                 except Exception:
                     consecutive_failures += 1

@@ -22,9 +22,10 @@ import sys
 import threading
 import time
 import webbrowser
+from typing import Callable
 from urllib.parse import urlsplit
 
-from silently import paths
+from silently import config, paths
 from silently.desktop import icons
 
 if sys.platform == "win32":
@@ -126,6 +127,54 @@ def find_app_browser() -> str | None:
     return None
 
 
+_BG_LIGHT = "#fafaf8"
+_BG_DARK = "#0b0c0e"
+
+
+def _detect_window_bg_color() -> str:
+    """Choose a startup WebView background color matching user/OS light or dark mode."""
+    try:
+        cfg_path = getattr(config, "CONFIG_PATH", "")
+        if cfg_path and os.path.isfile(cfg_path):
+            with open(cfg_path, encoding="utf-8") as f:
+                raw = json.load(f)
+            if isinstance(raw, dict):
+                theme = str(raw.get("theme") or "").strip().lower()
+                if theme == "light":
+                    return _BG_LIGHT
+                if theme == "dark":
+                    return _BG_DARK
+    except Exception:
+        pass
+
+    if sys.platform == "win32":
+        try:
+            import winreg
+
+            subkey = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey) as k:
+                val, _ = winreg.QueryValueEx(k, "AppsUseLightTheme")
+                return _BG_LIGHT if int(val) != 0 else _BG_DARK
+        except Exception:
+            return _BG_LIGHT
+
+    if sys.platform == "darwin":
+        try:
+            res = subprocess.run(
+                ["defaults", "read", "-g", "AppleInterfaceStyle"],
+                capture_output=True,
+                text=True,
+                timeout=0.35,
+            )
+            if res.returncode == 0 and "dark" in (res.stdout or "").lower():
+                return _BG_DARK
+            return _BG_LIGHT
+        except Exception:
+            return _BG_LIGHT
+
+    return _BG_LIGHT
+
+
 class _JsBridge:
     """JavaScript API exposed to `pywebview` for opening external URLs in default browser."""
 
@@ -147,6 +196,7 @@ class AppWindow:
         height: int = 820,
         min_size: tuple[int, int] = (720, 600),
         prefer_pywebview: bool = True,
+        on_first_hide_to_tray: Callable[[], None] | None = None,
     ):
         self._port = int(port)
         self._title = title
@@ -155,6 +205,8 @@ class AppWindow:
         self._min_size = min_size
         self._url = f"http://127.0.0.1:{self._port}/?desktop=1"
         self._use_pywebview = bool(prefer_pywebview and has_pywebview())
+        self._on_first_hide_to_tray = on_first_hide_to_tray
+        self._notified_hide_to_tray = False
 
         self._lock = threading.Lock()
         self._quitting = False
@@ -280,18 +332,25 @@ class AppWindow:
             height=self._height,
             min_size=self._min_size,
             hidden=hidden,
-            background_color="#0b0c0e",
+            background_color=_detect_window_bg_color(),
             js_api=_JsBridge(),
         )
 
         def on_closing():
+            fire_hint = False
             with self._lock:
                 if self._quitting:
                     return True
+                if not self._notified_hide_to_tray:
+                    self._notified_hide_to_tray = True
+                    fire_hint = True
             try:
                 win.hide()
             except Exception:
                 pass
+            if fire_hint and self._on_first_hide_to_tray is not None:
+                cb = self._on_first_hide_to_tray
+                threading.Thread(target=cb, name="silently-hide-hint", daemon=True).start()
             return False
 
         def on_loaded():

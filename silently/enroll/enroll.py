@@ -27,8 +27,9 @@ And underneath, the whole session as one continuous recording: takes/continuous/
 The practice hints are suggestions: nobody knows yet that Shape or breathiness control readability.
 """
 import argparse
-import asyncio
 import csv
+import inspect
+import io
 import json
 import os
 import random
@@ -43,10 +44,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 
 from silently import board as murmur
+from silently import config
 from silently.enroll import signal_core as C
 from silently.enroll import signal_game as G
 from silently.keys import key
-from silently.paths import PROMPTS_DIR, RUNS_DIR, STATIC_DIR, TAKES_DIR
+from silently.paths import ASSETS_DIR, PROMPTS_DIR, RUNS_DIR, STATIC_DIR, TAKES_DIR
 
 if sys.stdout is None:
     sys.stdout = open(os.devnull, "w", encoding="utf-8")
@@ -55,33 +57,34 @@ if sys.stderr is None:
 
 RATE = murmur.RATE
 TAKES = TAKES_DIR
-MAX_S, POST_S = 12.0, 0.25  # murmur.py read's defaults: longest take kept, seconds kept after Next
+MAX_S, POST_S = 18.0, 0.25  # longest take kept, seconds kept after Next
 STEPS = ["check", "voice", "whisper", "shape", "record", "extra", "done"]
+VALID_STYLES = ("whisper", "dysphonic", "silent", "custom")
+VALID_PACKS = ("open", "wild", "code", "custom")
+VALID_TARGETS = (100, 250, 500, 1000)
+DEFAULT_TARGET = 250
 VOICE = ["Could you write that down for me?", "What time does the museum close?"]
 WHISPER = ["Is there a pharmacy near here?", "Can I leave my luggage here until three?"]
 SHAPE_PASS_N, SHAPE_MIN_TAKES = 5, 10
 BREAK_EVERY = 100
-RECENT_N = 20  # the 1,000: running Shape over this many clean takes
+RECENT_N = 20
 LOW_BATT_MV = 3500
-# What the page says after a take: suggestions, not rules. Nobody knows yet that these traits control readability
-# (Shape barely predicts it take by take, lab/REPORT-signal.md), so the wording only offers things to try.
+
 GUARD_HINT = {
-    "aloud": "That one sounded voiced (the band picked up your voice). If it feels OK, try it with the voice off.",
-    "breathy": "That one sounded close to a whisper. Maybe try a little less breath, and let your tongue do more.",
-    "nothing": "The band only just picked that one up. It might be worth checking it's snug, or trying a touch firmer.",
+    "aloud": "Band picked up voiced audio.",
+    "breathy": "High airflow detected.",
+    "nothing": "Low signal level — check band fit or raise gain.",
 }
 TIP = {
-    "band": "The band is picking you up only faintly. Maybe check it's snug in the same spot.",
-    "low": "Something you could try: let a little air move as you mouth, and make each sound a bit more distinct "
-           "from the last. We're still learning what helps, so go with what feels natural.",
-    "near": "Getting close to the line. If you like, try making sounds a little more distinct: more open on vowels, "
-            "a bit firmer on consonants.",
-    "good": "Your last few are around the line. If this way feels comfortable, it seems like a good one to keep.",
+    "band": "Low signal level — check band fit or raise gain.",
+    "low": "Try articulating vowels and consonants slightly more distinctly.",
+    "near": "Close to the target modulation line.",
+    "good": "Signal modulation is in range.",
 }
 
 
 def hint(r, avg):
-    """The note after a practice take: a gentle word about this take if something stood out, else about the average."""
+    """Optional note for the user-initiated Shape practice view."""
     if r["guard"]:
         return GUARD_HINT[r["guard"]]
     if not r["band_ok"]:
@@ -89,27 +92,102 @@ def hint(r, avg):
     a = avg["shape"] if avg else r["shape"]
     return TIP["low" if a < G.SHAPE_LOW else "near" if a < G.SHAPE_TARGET else "good"]
 
+
 INTRO = {
-    "check": ["Put the band on, snug against your throat, a little to one side of your Adam's apple.",
-              "It should sit in the same spot the whole session: if you take it off, put it back right there.",
-              "Then press Start check and sit still, mouth closed, for 3 seconds."],
-    "voice": ["First, just talk: read each sentence out loud, in your normal voice.",
-              "Press Next (or Space) when you finish a sentence.",
-              "You'll see what speech recognition heard through the band."],
-    "whisper": ["Now whisper each sentence normally, lips moving as usual, no voice.",
-                "Press Next (or Space) when you finish."],
-    "shape": ["Now silent speech: lips closed, voice off, words shaped with your tongue at your normal pace.",
-              "After each sentence you'll see a Shape score: how much the sound changes from one sound to the next.",
-              "Shape is a rough measure we're still testing. Higher went with better recognition in the few people "
-              "we've tried, but we don't know that it's what matters. Treat it as a hint, not a grade.",
-              "Try a few ways of saying it and see what moves it. Press Next (or Space) after each sentence."],
-    "record": ["The main session: 1,000 sentences, silent speech, exactly the way you just practiced.",
-               "Read the sentence, say it silently, press Space. Stumbled? R says it again; B goes back one.",
-               "Keep the band in the same spot. There's a break screen every 100: take it.",
-               "You can stop any time and pick up where you left off."],
-    "extra": ["Bonus round: more sentences, same as before. Every extra one makes your model better.",
-              "Stop whenever you like."],
+    "check": [
+        "Place the band snugly against your throat, slightly to one side of your Adam's apple.",
+        "Keep it in a consistent spot across your session.",
+        "Press Start check, then hold still and stay quiet for 3 seconds.",
+    ],
+    "voice": [
+        "Optional diagnostic: read each sentence aloud in your natural speaking voice.",
+        "Press Next (or Space) after each sentence to verify audio pickup.",
+    ],
+    "whisper": [
+        "Optional diagnostic: whisper each sentence at your comfortable level.",
+        "Press Next (or Space) after each sentence.",
+    ],
+    "shape": [
+        "Optional closed-mouth practice: view signal modulation (Shape) as you experiment with placement.",
+        "Press Next (or Space) after each sentence.",
+    ],
+    "record": [],
+    "extra": [],
 }
+
+
+def _battery_percent_fallback(mv: int) -> int:
+    points = [(3300, 0), (3600, 10), (3700, 30), (3800, 55), (3900, 70), (4000, 82), (4100, 92), (4200, 100)]
+    if mv <= points[0][0]:
+        return 0
+    for (v0, p0), (v1, p1) in zip(points, points[1:]):
+        if mv <= v1:
+            return round(p0 + (p1 - p0) * (mv - v0) / (v1 - v0))
+    return 100
+
+
+def _board_telemetry(board, gain_fallback: int = 40) -> dict:
+    """Canonical board telemetry using Board.telemetry() / parse_status / battery_percent with safe fallback."""
+    if hasattr(board, "telemetry"):
+        try:
+            tel = dict(board.telemetry() or {})
+            if tel.get("gain") is None:
+                tel["gain"] = gain_fallback
+            return tel
+        except Exception:
+            pass
+    status = getattr(board, "status", "") or ""
+    parse_fn = getattr(murmur, "parse_status", None)
+    batt_fn = getattr(murmur, "battery_percent", _battery_percent_fallback)
+    tel: dict = {}
+    if callable(parse_fn):
+        try:
+            tel = dict(parse_fn(status) or {})
+        except Exception:
+            tel = {}
+    else:
+        for tok in status.split():
+            if "=" in tok:
+                k, v = tok.split("=", 1)
+                tel[k] = v
+        if "batt_mv" in tel:
+            try:
+                tel["batt_mv"] = int(tel["batt_mv"])
+            except ValueError:
+                pass
+    if isinstance(tel.get("batt_mv"), int) and tel.get("battery") is None:
+        tel["battery"] = batt_fn(tel["batt_mv"])
+    tel.setdefault("vbus", None)
+    tel.setdefault("chg", None)
+    tel.setdefault("power_state", None)
+    tel.setdefault("pdm", None)
+    tel.setdefault("id", None)
+    if not tel.get("link"):
+        tel["link"] = "ble" if getattr(board, "wireless", False) else "usb"
+    if tel.get("gain") is None:
+        tel["gain"] = gain_fallback
+    return tel
+
+
+def _playback_wav(pcm: np.ndarray) -> bytes:
+    """16 kHz mono WAV with 2nd-order 80 Hz HPF and normalized loudness for spot-check playback."""
+    from scipy.signal import butter, sosfilt
+
+    x = np.asarray(pcm, dtype=np.float32)
+    if len(x):
+        x = x - x.mean()
+        x = sosfilt(butter(2, 80, "highpass", fs=RATE, output="sos"), x)
+        peak = float(np.percentile(np.abs(x), 99.9))
+        if peak > 1e-6:
+            x = x * (0.55 * 32767.0 / peak)
+    out = np.clip(x, -32767, 32767).astype("<i2")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(out.tobytes())
+    return buf.getvalue()
 
 
 def norm_words(s):
@@ -128,60 +206,22 @@ def word_acc(ref, hyp):
 
 
 def soniox(audio_i16):
-    """What Soniox's real-time model hears in one voiced/whispered sanity-check take.
+    """What Soniox's real-time model hears in an optional diagnostic take.
 
     Uses bundled Silently Cloud STT automatically in Cloud mode (no local API key required),
     falling back to local SONIOX_API_KEY in Self-Hosted mode.
     """
-    from silently.demo.client import cloud_credentials, cloud_stt
+    from silently.demo.client import cloud_credentials, cloud_stt, preprocess_for_stt, soniox_direct_stt
 
     u, tok = cloud_credentials()
     if u and tok:
-        return cloud_stt(audio_i16)
+        return cloud_stt(preprocess_for_stt(audio_i16))
 
     api_key = key("SONIOX_API_KEY", required=False)
     if not api_key:
-        raise RuntimeError("Enter your access code in `silently` Setup (or set SONIOX_API_KEY) for live STT check.")
+        raise RuntimeError("Enter your access code in Setup (or add a Soniox key in Advanced settings) for live transcription check.")
 
-    import websockets
-    from scipy.signal import butter, sosfilt
-
-    x = audio_i16.astype(np.float32) / 32768.0
-    x = sosfilt(butter(2, 80, "highpass", fs=RATE, output="sos"), x - x.mean())
-    peak = np.abs(x).max()
-    y = (x / peak * 0.7 if peak > 0 else x).astype(np.float32)
-    pcm = (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes()
-
-    async def _run():
-        async with websockets.connect(
-            "wss://stt-rt.soniox.com/transcribe-websocket",
-            additional_headers={"Authorization": f"Bearer {api_key}"},
-            max_size=None,
-        ) as ws:
-            await ws.send(json.dumps({
-                "model": "stt-rt-v5",
-                "audio_format": "pcm_s16le",
-                "sample_rate": RATE,
-                "num_channels": 1,
-                "language_hints": ["en"],
-            }))
-            chunk = RATE // 10 * 2
-            for i in range(0, len(pcm), chunk):
-                await ws.send(pcm[i:i + chunk])
-                await asyncio.sleep(0.02)
-            await ws.send("")
-            words = []
-            async for message in ws:
-                msg = json.loads(message)
-                if msg.get("error_code"):
-                    raise RuntimeError(f"Soniox {msg['error_code']}: {msg.get('error_message')}")
-                words += [t["text"] for t in msg.get("tokens", [])
-                          if t.get("is_final") and not t["text"].startswith("<")]
-                if msg.get("finished"):
-                    break
-            return "".join(words).strip()
-
-    return asyncio.run(_run())
+    return soniox_direct_stt(audio_i16, api_key)
 
 
 class Continuous:
@@ -240,9 +280,19 @@ class Continuous:
 
 class Session:
     def __init__(self, a):
-        self.a, self.name = a, a.name
+        self.args_ns, self.name = a, a.name
         self.lock = threading.RLock()
-        self.board = murmur.connect(argparse.Namespace(port=None, fake=a.fake, link=a.link, ble_name=a.ble_name, gain=a.gain))
+        cfg = config.load()
+        ble_address = getattr(a, "ble_address", "") or cfg.get("ble_address", "")
+        self.gain = max(0, min(80, int(getattr(a, "gain", cfg.get("hw_gain", 40)))))
+        board_kw = dict(port=None, fake=a.fake, link=a.link, name=getattr(a, "ble_name", ""))
+        if ble_address and "address" in inspect.signature(murmur.Board.__init__).parameters:
+            board_kw["address"] = ble_address
+        self.board = murmur.Board(**board_kw)
+        self.board.wait_for_audio()
+        self.board.send(f"g{self.gain}")
+        time.sleep(0.2)
+
         self.manifest = murmur.Manifest(TAKES)
         self.tape = Continuous(self.board, os.path.join(TAKES, "continuous", f"{time.strftime('%Y%m%d-%H%M%S')}_{self.name}.wav"))
         print(f"Recording everything to {self.tape.path}", flush=True)
@@ -250,34 +300,71 @@ class Session:
                            else os.path.join(TAKES, f"enroll_{self.name}.json"))
         os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
         st = json.load(open(self.state_path, encoding="utf-8")) if os.path.exists(self.state_path) else {}
-        self.step = st.get("step", "check")
+
+        # Default step for new sessions is straight into "record" (no mandatory band check / voice / shape gates).
+        self.step = st.get("step", "record")
+        if self.step not in STEPS:
+            self.step = "record"
+        arg_style = getattr(a, "speech_style", "") or ""
+        style = arg_style or st.get("speech_style") or cfg.get("speech_style", "whisper")
+        self.speech_style = style if style in VALID_STYLES else "whisper"
+        self.pack = st.get("pack", "open")
+        if self.pack not in VALID_PACKS:
+            self.pack = "open"
+        self.target = int(st.get("target", DEFAULT_TARGET))
+        if self.target < 1:
+            self.target = DEFAULT_TARGET
+        self.custom_prompts = [p for p in st.get("custom_prompts", []) if isinstance(p, str) and p.strip()]
+        self.closed_mouth_hints = bool(st.get("closed_mouth_hints", False))
+        self.paused = False
+
         self.check = st.get("check")
         self.asr = {"voice": st.get("voice", []), "whisper": st.get("whisper", [])}
         self.shape_hist = st.get("shape", [])
         self.breaks_done = set(st.get("breaks_done", []))
-        self.recent = st.get("recent", [])  # the 1,000: (shape, guard) per take, for the running Shape
-        self.lists = {"record": self._lines(os.path.join(PROMPTS_DIR, "open.txt")),
-                      "extra": list(dict.fromkeys(self._lines(os.path.join(PROMPTS_DIR, "wild.txt"))
-                                                  + self._lines(os.path.join(PROMPTS_DIR, "code.txt"))))}
+        self.recent = st.get("recent", [])
+        self.last_take_path = st.get("last_take_path") or None
+        self.last_quality = None
+
+        self.packs = {
+            "open": self._lines(os.path.join(PROMPTS_DIR, "open.txt")),
+            "wild": self._lines(os.path.join(PROMPTS_DIR, "wild.txt")),
+            "code": self._lines(os.path.join(PROMPTS_DIR, "code.txt")),
+            "custom": list(self.custom_prompts),
+        }
+        self.lists = {
+            "record": self._active_pack_lines(),
+            "extra": list(dict.fromkeys(self.packs["wild"] + self.packs["code"])),
+        }
         self.practice = self._lines(os.path.join(PROMPTS_DIR, "game.txt"))
         random.Random(self.name).shuffle(self.practice)
         self.folders, self.saved, self.note, self.kind, self.error = {}, [], "", "", ""
-        self.i = 0  # index into the current step's sentences (voice, whisper, shape)
+        self.i = 0
         self._enter(self.step, keep=True)
 
     @staticmethod
     def _lines(path):
         return [s.strip() for s in open(path, encoding="utf-8") if s.strip()]
 
-    def label(self, step=None):
-        return f"{self.name}-{ {'record': 'open', 'extra': 'extra', 'shape': 'practice'}.get(step or self.step, step or self.step)}"
+    def _active_pack_lines(self) -> list[str]:
+        if self.pack == "custom":
+            return list(self.custom_prompts)
+        return list(self.packs.get(self.pack, self.packs["open"]))
 
-    def done_prompts(self, step):
+    def label(self, step=None, pack=None):
+        st = step or self.step
+        if st == "record":
+            pk = pack or self.pack
+            return f"{self.name}-{pk if pk in VALID_PACKS else 'open'}"
+        suffix = {"extra": "extra", "shape": "practice"}.get(st, st)
+        return f"{self.name}-{suffix}"
+
+    def _load_manifest_by_label(self) -> dict[str, set[str]]:
         try:
             st = os.stat(self.manifest.path)
             sig = (st.st_mtime_ns, st.st_size)
         except OSError:
-            return set()
+            return {}
         if getattr(self, "_manifest_sig", None) != sig:
             by_label: dict[str, set[str]] = {}
             with open(self.manifest.path, encoding="utf-8") as f:
@@ -285,28 +372,142 @@ class Session:
                     by_label.setdefault(r["label"], set()).add(r["prompt"])
             self._manifest_sig = sig
             self._done_by_label = by_label
-        return set(self._done_by_label.get(self.label(step), ()))
+        return self._done_by_label
+
+    def done_prompts(self, step, pack=None):
+        by_label = self._load_manifest_by_label()
+        return set(by_label.get(self.label(step, pack=pack), ()))
+
+    def total_recorded(self) -> int:
+        """Total unique training prompts recorded across all training packs (open, extra, wild, code, custom)."""
+        by_label = self._load_manifest_by_label()
+        suffixes = ("open", "extra", "wild", "code", "custom")
+        return sum(len(by_label.get(f"{self.name}-{s}", ())) for s in suffixes)
 
     def save_state(self):
         os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
         tmp = self.state_path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"step": self.step, "check": self.check, "voice": self.asr["voice"], "whisper": self.asr["whisper"],
-                       "shape": self.shape_hist, "breaks_done": sorted(self.breaks_done), "recent": self.recent[-200:]},
-                      f, indent=1)
+            json.dump({
+                "step": self.step,
+                "speech_style": self.speech_style,
+                "pack": self.pack,
+                "target": self.target,
+                "custom_prompts": self.custom_prompts,
+                "closed_mouth_hints": self.closed_mouth_hints,
+                "check": self.check,
+                "voice": self.asr["voice"],
+                "whisper": self.asr["whisper"],
+                "shape": self.shape_hist,
+                "breaks_done": sorted(self.breaks_done),
+                "recent": self.recent[-200:],
+                "last_take_path": self.last_take_path,
+            }, f, indent=1)
         os.replace(tmp, self.state_path)
 
-    # ------------------------------------------------------------ steps
+    # ------------------------------------------------------------ steps & controls
+    def _rebuild_todo(self, step=None):
+        st = step or self.step
+        self.lists["record"] = self._active_pack_lines()
+        if st in ("record", "extra"):
+            done = self.done_prompts(st)
+            self.todo = [p for p in self.lists[st] if p not in done]
+
     def _enter(self, step, keep=False):
         self.step, self.note, self.kind, self.saved = step, "", "", []
+        self.paused = False
         if step in ("voice", "whisper") and not keep:
             self.asr[step] = []
         self.i = len(self.asr[step]) if step in ("voice", "whisper") else 0
         if step in ("record", "extra"):
-            done = self.done_prompts(step)
-            self.todo = [p for p in self.lists[step] if p not in done]
+            self._rebuild_todo(step)
         self.a = self.board.now()
         self.save_state()
+
+    def configure(self, payload: dict):
+        """Update speech_style, pack, target, custom_prompts, or closed_mouth_hints without losing saved takes."""
+        with self.lock:
+            changed_pack = False
+            if "speech_style" in payload:
+                style = str(payload["speech_style"] or "").strip().lower()
+                if style in VALID_STYLES:
+                    prev_style = self.speech_style
+                    self.speech_style = style
+                    cfg_updates = {"speech_style": style}
+                    apply_gain = payload.get("apply_gain")
+                    explicit_gain = "gain" in payload and payload["gain"] is not None
+                    if style in ("whisper", "dysphonic", "silent") and not explicit_gain and (
+                        apply_gain is True or (apply_gain is None and style != prev_style)
+                    ):
+                        rec_gain = int(config.speech_style_defaults(style).get("hw_gain", self.gain))
+                        g = max(0, min(80, rec_gain))
+                        self.gain = g
+                        self.board.send(f"g{g}")
+                        cfg_updates["hw_gain"] = g
+                    config.save(cfg_updates)
+            if "gain" in payload and payload["gain"] is not None:
+                try:
+                    g = max(0, min(80, int(payload["gain"])))
+                    self.gain = g
+                    self.board.send(f"g{g}")
+                    config.save({"hw_gain": g})
+                except (TypeError, ValueError):
+                    pass
+            if "custom_prompts" in payload:
+                raw = payload["custom_prompts"]
+                if isinstance(raw, str):
+                    lines = [line.strip() for line in raw.splitlines() if line.strip()]
+                elif isinstance(raw, list):
+                    lines = [str(line).strip() for line in raw if str(line).strip()]
+                else:
+                    lines = []
+                self.custom_prompts = list(dict.fromkeys(lines))
+                self.packs["custom"] = list(self.custom_prompts)
+                changed_pack = True
+            if "pack" in payload:
+                pk = str(payload["pack"] or "").strip().lower()
+                if pk in VALID_PACKS:
+                    self.pack = pk
+                    changed_pack = True
+            if "target" in payload:
+                try:
+                    t = int(payload["target"])
+                    if t >= 1:
+                        self.target = t
+                except (TypeError, ValueError):
+                    pass
+            if "closed_mouth_hints" in payload:
+                self.closed_mouth_hints = bool(payload["closed_mouth_hints"])
+            if changed_pack and self.step == "record":
+                self._rebuild_todo("record")
+                self.a = self.board.now()
+            self.save_state()
+
+    def set_gain(self, gain_val: int):
+        with self.lock:
+            g = max(0, min(80, int(gain_val)))
+            self.gain = g
+            self.board.send(f"g{g}")
+            config.save({"hw_gain": g})
+
+    def skip(self):
+        """Skip the current prompt without saving a take."""
+        with self.lock:
+            if self.step in ("record", "extra") and getattr(self, "todo", None):
+                self.todo.pop(0)
+                self.a = self.board.now()
+                self.note, self.kind = "Skipped.", ""
+
+    def pause(self):
+        with self.lock:
+            self.paused = True
+            self.note, self.kind = "Paused.", ""
+
+    def resume(self):
+        with self.lock:
+            self.paused = False
+            self.a = self.board.now()
+            self.note, self.kind = "", ""
 
     def sentence(self):
         if self.step == "voice" or self.step == "whisper":
@@ -319,7 +520,9 @@ class Session:
         return None
 
     def n_done(self, step):
-        return len(self.lists[step]) - len(self.todo) if self.step == step else len(self.done_prompts(step))
+        if step in ("record", "extra"):
+            return len(self.done_prompts(step))
+        return 0
 
     def folder(self):
         lab = self.label()
@@ -328,7 +531,7 @@ class Session:
         return self.folders[lab]
 
     def _take(self, prompt):
-        """Save from the last Next (or Say again) to now as this step's next take; returns (audio, row)."""
+        """Save from the last Next (or Redo/Resume) to now as this step's next take; returns (audio, row, notes, quality)."""
         time.sleep(POST_S)
         b = self.board.now()
         a = max(self.a, b - int(MAX_S * RATE))
@@ -337,21 +540,55 @@ class Session:
         audio, row = murmur.save_recording(self.board, a, b, fold, f"{n + 1:04d}")
         row = {**row, "kind": "take", "label": self.label(), "prompt": prompt}
         self.manifest.add(row)
+        self.last_take_path = os.path.join(TAKES, row["file"])
         self.a = b - int(POST_S * RATE)
+
+        tel = _board_telemetry(self.board, self.gain)
+        rms = float(row["rms_dbfs"])
+        peak = float(row["peak_dbfs"])
+        missing = int(row["missing_samples"])
+        pdm_err = tel.get("pdm") == "err"
+        clipped = peak > -1.0
+        dropped = missing > 1600
+        silent = rms < -85.0 or peak < -75.0
+
         notes = []
-        if int(row["missing_samples"]) > RATE // 10:
-            notes.append(f"{int(row['missing_samples']) / RATE:.1f} s of audio dropped: is the band close to the laptop?")
-        if float(row["peak_dbfs"]) > -1:
-            notes.append("The band clipped (too loud).")
-        return audio, row, notes
+        if pdm_err:
+            notes.append("Band microphone sensor error — try restarting your band.")
+        if clipped:
+            notes.append("Input clipped — try lowering gain.")
+        if dropped:
+            notes.append(f"{missing / RATE:.1f} s of audio dropped — check Bluetooth connection.")
+        if silent:
+            notes.append("Very low signal — check band fit or raise gain.")
+        quality = {
+            "rms_dbfs": rms,
+            "peak_dbfs": peak,
+            "missing_samples": missing,
+            "seconds": float(row["seconds"]),
+            "clipped": clipped,
+            "dropped": dropped,
+            "silent": silent,
+            "pdm_err": pdm_err,
+        }
+        return audio, row, notes, quality
 
     def next(self):
         with self.lock:
+            if self.paused:
+                self.paused = False
             s = self.sentence()
             if s is None:
                 return
-            audio, row, notes = self._take(s)
-            self.note, self.kind = " ".join(notes), ""
+            audio, row, notes, quality = self._take(s)
+            self.last_quality = quality
+            self.note = " ".join(notes)
+            if quality["pdm_err"]:
+                self.kind = "bad"
+            elif quality["clipped"] or quality["dropped"] or quality["silent"]:
+                self.kind = "warn"
+            else:
+                self.kind = ""
             if self.step in ("voice", "whisper"):
                 item = {"prompt": s, "heard": None, "acc": None, "file": row["file"]}
                 self.asr[self.step].append(item)
@@ -366,26 +603,26 @@ class Session:
             else:
                 self.todo.pop(0)
                 self.saved.append(row)
-                r = G.verdict(audio, s)
-                self.recent.append([r["shape"], r["guard"]])
-                if r["guard"]:
-                    self.note, self.kind = (self.note + " " + GUARD_HINT[r["guard"]]).strip(), r["guard"]
-                elif not r["band_ok"]:
-                    self.note = (self.note + " " + TIP["band"]).strip()
+                # Objective feedback only during recording — never run G.verdict() / GUARD_HINT scolding!
+                if self.speech_style == "silent" and self.closed_mouth_hints and not notes:
+                    from silently.demo.client import contrast
+                    c_db = contrast(audio)
+                    self.note = f"Signal contrast: {c_db:.1f} dB"
             self.save_state()
 
     def _recognize(self, item, audio):
         try:
             item["heard"] = soniox(audio)
             item["acc"] = round(word_acc(item["prompt"], item["heard"]), 2)
-        except BaseException as e:  # (a missing key exits)
+        except BaseException as e:
             item["heard"], item["acc"] = f"[Soniox failed: {e}]", None
         with self.lock:
             self.save_state()
 
     def redo(self):
         with self.lock:
-            self.a, self.note, self.kind = self.board.now(), "Recording again from now: say it.", ""
+            self.paused = False
+            self.a, self.note, self.kind = self.board.now(), "Recording again from now.", ""
 
     def undo(self):
         with self.lock:
@@ -400,15 +637,14 @@ class Session:
                     except OSError:
                         pass
             self.todo.insert(0, row["prompt"])
-            if self.recent:
-                self.recent.pop()
-            self.a, self.note, self.kind = self.board.now(), "Back one: that recording is deleted, say it again.", ""
+            self.last_take_path = os.path.join(TAKES, self.saved[-1]["file"]) if self.saved else None
+            self.a, self.note, self.kind = self.board.now(), "Previous take deleted — ready to record again.", ""
             self.save_state()
 
     def run_check(self):
-        """The last 3 s (he sat still): audio arriving, nothing dropped, a sane level, the file written and read back."""
+        """Optional 3 s diagnostic check: audio arriving, nothing dropped, sane level, file saved and read back."""
         with self.lock:
-            while self.board.now() - self.oldest() < 3 * RATE:  # (just connected: wait for 3 s of audio)
+            while self.board.now() - self.oldest() < 3 * RATE:
                 time.sleep(0.1)
             b = self.board.now()
             a = b - 3 * RATE
@@ -417,22 +653,34 @@ class Session:
             audio, row = murmur.save_recording(self.board, a, b, fold, stem)
             row = {**row, "kind": "clip", "label": self.label("check"), "prompt": ""}
             self.manifest.add(row)
+            tel = _board_telemetry(self.board, self.gain)
             problems = []
             with wave.open(os.path.join(TAKES, row["file"]), "rb") as w:
                 back = w.getnframes()
             if back != len(audio):
-                problems.append("the test file didn't save properly")
+                problems.append("test file could not be read back cleanly")
+            if tel.get("pdm") == "err":
+                problems.append("Band microphone sensor error — try restarting your band.")
             if int(row["missing_samples"]) > RATE // 20:
-                problems.append(f"{int(row['missing_samples']) / RATE:.1f} s of the 3 s didn't arrive (Bluetooth)")
+                problems.append(f"{int(row['missing_samples']) / RATE:.1f} s of audio dropped over Bluetooth")
             rms, peak = float(row["rms_dbfs"]), float(row["peak_dbfs"])
             if rms < -90 or np.ptp(audio) == 0:
-                problems.append("the band is sending silence (dead mic?)")
+                problems.append("band is sending silence (check microphone)")
             if peak > -1:
-                problems.append("it clipped: that was loud, sit still and quiet")
-            if not row.get("imu_file"):
-                problems.append("no accelerometer data")
-            self.check = {"ok": not problems, "problems": problems, "rms": rms, "peak": peak,
-                          "file": row["file"], "batt_mv": self.batt()}
+                problems.append("input clipped — lower gain or stay still during the check")
+            self.check = {
+                "ok": not problems,
+                "problems": problems,
+                "rms": rms,
+                "peak": peak,
+                "file": row["file"],
+                "batt_mv": tel.get("batt_mv"),
+                "battery": tel.get("battery"),
+                "vbus": tel.get("vbus"),
+                "chg": tel.get("chg"),
+                "power_state": tel.get("power_state"),
+                "pdm": tel.get("pdm"),
+            }
             self.save_state()
 
     def oldest(self):
@@ -440,8 +688,7 @@ class Session:
             return self.board.audio[0][0] if self.board.audio else self.board.now()
 
     def batt(self):
-        m = re.search(r"batt_mv=(\d+)", self.board.status or "")
-        return int(m.group(1)) if m else None
+        return _board_telemetry(self.board, self.gain).get("batt_mv")
 
     def level(self):
         """Live meter: the last 0.3 s over the quiet floor of the last 5 s, dB (300-3000 Hz)."""
@@ -452,11 +699,74 @@ class Session:
             return 0.0
         return round(float(core[-15:].mean() - np.percentile(core, 10)), 1)
 
+    def meter(self) -> dict:
+        """Live 100 ms level + band telemetry for GET /meter."""
+        b = self.board.now()
+        win = RATE // 10  # 100 ms
+        x, _ = self.board.audio_between(max(b - win, self.oldest()), b)
+        rms, peak = murmur.levels(x)
+        tel = _board_telemetry(self.board, self.gain)
+        try:
+            lvl = self.level()
+        except Exception:
+            lvl = 0.0
+        return {
+            "rms_dbfs": round(float(rms), 1),
+            "peak_dbfs": round(float(peak), 1),
+            "clipped": bool(peak > -1.0),
+            "level": lvl,
+            "gain": self.gain,
+            "band": {
+                "battery": tel.get("battery"),
+                "batt_mv": tel.get("batt_mv"),
+                "vbus": tel.get("vbus"),
+                "chg": tel.get("chg"),
+                "power_state": tel.get("power_state"),
+                "pdm": tel.get("pdm"),
+                "id": tel.get("id"),
+                "link": tel.get("link"),
+            },
+        }
+
+    def last_wav_bytes(self) -> bytes | None:
+        with self.lock:
+            p = self.last_take_path
+        if not p or not os.path.exists(p):
+            return None
+        with wave.open(p, "rb") as w:
+            pcm = np.frombuffer(w.readframes(w.getnframes()), "<i2")
+        return _playback_wav(pcm)
+
     def status(self):
         with self.lock:
-            st = {"name": self.name, "step": self.step, "sentence": self.sentence(), "note": self.note,
-                  "kind": self.kind, "error": self.error, "batt_mv": self.batt(), "low_batt": LOW_BATT_MV,
-                  "dropped": self.board.missing, "intro": INTRO.get(self.step, []), "check": self.check}
+            tel = _board_telemetry(self.board, self.gain)
+            st = {
+                "name": self.name,
+                "step": self.step,
+                "sentence": self.sentence(),
+                "note": self.note,
+                "kind": self.kind,
+                "error": self.error,
+                "batt_mv": tel.get("batt_mv"),
+                "battery": tel.get("battery"),
+                "low_batt": LOW_BATT_MV,
+                "band": tel,
+                "gain": self.gain,
+                "speech_style": self.speech_style,
+                "pack": self.pack,
+                "target": self.target,
+                "packs": {k: len(v) for k, v in self.packs.items()},
+                "custom_prompts": list(self.custom_prompts),
+                "custom_prompts_count": len(self.custom_prompts),
+                "closed_mouth_hints": self.closed_mouth_hints,
+                "paused": self.paused,
+                "has_last_wav": bool(self.last_take_path and os.path.exists(self.last_take_path)),
+                "last_quality": self.last_quality,
+                "dropped": self.board.missing,
+                "intro": INTRO.get(self.step, []),
+                "check": self.check,
+                "total_recorded": self.total_recorded(),
+            }
             try:
                 st["level"] = self.level()
             except BaseException as e:
@@ -472,20 +782,31 @@ class Session:
                                "passed": bool(avg and avg["n"] >= SHAPE_PASS_N and avg["shape"] >= G.SHAPE_TARGET),
                                "recent": [x["shape"] for x in h if not x["guard"]][-15:]}
             if self.step in ("record", "extra"):
-                n, total = self.n_done(self.step), len(self.lists[self.step])
-                clean = [s for s, g in self.recent if not g][-RECENT_N:]
-                due = n > 0 and n % BREAK_EVERY == 0 and n < total and f"{self.step}:{n}" not in self.breaks_done
-                st.update(n=n, total=total, can_undo=bool(self.saved), break_due=due,
-                          recent_shape=round(float(np.mean(clean)), 2) if len(clean) >= 5 else None,
-                          target=G.SHAPE_TARGET, low=G.SHAPE_LOW)
+                n = self.n_done(self.step)
+                pack_total = len(self.lists[self.step])
+                goal = pack_total if (self.step == "extra" or self.pack == "custom") else min(self.target, pack_total) if pack_total else self.target
+                milestone = None
+                if n > 0 and goal > 0 and n == goal:
+                    milestone = {"count": n, "message": f"Target reached: {n} sentences recorded!", "target_reached": True}
+                elif n > 0 and n % BREAK_EVERY == 0:
+                    milestone = {"count": n, "message": f"{n} sentences recorded"}
+                st.update(
+                    n=n,
+                    total=goal,
+                    pack_total=pack_total,
+                    target_reached=bool(goal > 0 and n >= goal),
+                    can_undo=bool(self.saved),
+                    break_due=False,  # never ambush with forced full-screen break overlay
+                    milestone=milestone,
+                )
             if self.step == "done" or self.step == "extra":
-                st["open_n"] = len(self.done_prompts("record"))
+                st["open_n"] = self.total_recorded()
             return st
 
     def goto(self, step):
         with self.lock:
             if step in STEPS:
-                self._enter(step)  # (voice and whisper start over: "Again")
+                self._enter(step)
 
     def take_break(self):
         with self.lock:
@@ -512,13 +833,28 @@ def serve(sess, port, browser):
             pass
 
         def reply(self, body, kind="application/json", code=200):
-            data = body.encode()
+            data = body if isinstance(body, (bytes, bytearray)) else body.encode()
             self.send_response(code)
-            self.send_header("Content-Type", kind + "; charset=utf-8")
+            ct = kind if isinstance(body, (bytes, bytearray)) else kind + "; charset=utf-8"
+            self.send_header("Content-Type", ct)
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+
+        def _read_json_body(self) -> dict:
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            if n <= 0 or n > 1024 * 1024:
+                return {}
+            try:
+                raw = self.rfile.read(n).decode("utf-8", errors="replace").strip()
+                data = json.loads(raw) if raw else {}
+                return data if isinstance(data, dict) else {}
+            except Exception:
+                return {}
 
         def _drain_small_body(self):
             if self.command == "POST":
@@ -564,8 +900,34 @@ def serve(sess, port, browser):
         def do_GET(self):
             if not self._check_local(require_json=False):
                 return
-            if self.path.split("?")[0] == "/":
+            path = self.path.split("?")[0]
+            if path == "/":
                 self.reply(load_page(), "text/html")
+            elif path == "/favicon.ico":
+                ico_path = os.path.join(ASSETS_DIR, "silently.ico")
+                if os.path.isfile(ico_path):
+                    with open(ico_path, "rb") as f:
+                        body = f.read()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/x-icon")
+                    self.send_header("Cache-Control", "public, max-age=86400")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    self.send_response(204)
+                    self.end_headers()
+            elif path == "/meter":
+                try:
+                    self.reply(json.dumps(sess.meter()))
+                except BaseException as e:
+                    self.reply(json.dumps({"error": f"Lost the band: {e}"}), code=503)
+            elif path == "/last.wav":
+                wav_bytes = sess.last_wav_bytes()
+                if wav_bytes is None:
+                    self.reply(json.dumps({"error": "No recording saved yet."}), code=404)
+                else:
+                    self.reply(wav_bytes, "audio/wav")
             else:
                 self.reply(json.dumps(sess.status()))
 
@@ -573,6 +935,7 @@ def serve(sess, port, browser):
             if not self._check_local(require_json=True):
                 return
             path, _, q = self.path.partition("?")
+            payload = self._read_json_body()
             if path == "/shutdown":
                 threading.Thread(target=srv.shutdown, daemon=True).start()
                 self.reply(json.dumps({"ok": True}))
@@ -583,15 +946,28 @@ def serve(sess, port, browser):
                     sess.next()
                 elif path == "/redo":
                     sess.redo()
-                elif path == "/begin":  # a step's instructions closed: its first take starts now
+                elif path == "/skip":
+                    sess.skip()
+                elif path == "/pause":
+                    sess.pause()
+                elif path == "/resume":
+                    sess.resume()
+                elif path == "/config":
+                    sess.configure(payload)
+                elif path == "/gain":
+                    if "gain" in payload:
+                        sess.set_gain(payload["gain"])
+                elif path == "/begin":
                     with sess.lock:
+                        sess.paused = False
                         sess.a, sess.note, sess.kind = sess.board.now(), "", ""
                 elif path == "/undo":
                     sess.undo()
                 elif path == "/check":
                     sess.run_check()
                 elif path == "/goto":
-                    sess.goto(q.partition("=")[2])
+                    target_step = payload.get("step") or q.partition("=")[2]
+                    sess.goto(target_step)
                 elif path == "/break":
                     sess.take_break()
             except BaseException as e:  # Board.now() exits when the band is lost
@@ -617,13 +993,22 @@ def serve(sess, port, browser):
 
 def main():
     global TAKES
+    cfg = config.load()
+    default_gain = int(cfg.get("hw_gain", 40))
+    default_style = cfg.get("speech_style", "whisper")
+    if default_style not in VALID_STYLES:
+        default_style = "whisper"
+
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("name", help="the speaker, e.g. blake (labels: <name>-open etc.)")
     ap.add_argument("--port", type=int, default=8771)
     ap.add_argument("--link", default="ble", choices=("ble", "usb", "auto"),
                     help="ble (default: a cable can come loose mid-session)")
     ap.add_argument("--ble-name", default="", help="Bluetooth device name override (default: silently)")
-    ap.add_argument("--gain", type=int, default=40)
+    ap.add_argument("--ble-address", default="", help="Bluetooth device address override")
+    ap.add_argument("--speech-style", default=default_style, choices=VALID_STYLES,
+                    help="speech style preset: whisper, dysphonic, silent, or custom")
+    ap.add_argument("--gain", type=int, default=default_gain)
     ap.add_argument("--fake", action="store_true", help="a simulated band, to try the page")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--takes", default=TAKES, help="where takes and manifest.tsv go (default takes/; a test folder for --fake)")
@@ -639,7 +1024,7 @@ def main():
             sess.save_state()
         sess.tape.close()
         sess.board.close()
-        print(f"Saved. {sess.name}: {len(sess.done_prompts('record'))} of 1000 recorded.")
+        print(f"Saved. {sess.name}: {sess.total_recorded()} recorded.")
 
 
 if __name__ == "__main__":

@@ -209,10 +209,30 @@ def _enrich_status(hub, base: dict | None = None) -> dict:
     st["live_running"] = live_running
     st["mic"] = mic_st
     st["mic_running"] = mic_running
-    if "update" in full:
-        st["update"] = full["update"]
-    if "version" in full:
-        st["version"] = full["version"]
+
+    base_band = base.get("band") if isinstance(base, dict) and isinstance(base.get("band"), dict) else {}
+    full_band = full.get("band") if isinstance(full.get("band"), dict) else {}
+    mic_band = mic_st.get("band") if isinstance(mic_st.get("band"), dict) else {}
+    if live_running and (base_band or full_band):
+        st["band"] = dict(base_band or full_band)
+    elif mic_running and mic_band:
+        st["band"] = dict(mic_band)
+    else:
+        st["band"] = dict(full_band or base_band or {})
+
+    if "engine" in full and not (live_running and isinstance(base, dict) and base.get("connected")):
+        st["engine"] = full["engine"]
+    elif not st.get("engine"):
+        st["engine"] = full.get("engine", "auto")
+
+    if "speech_style" in full and not (live_running and isinstance(base, dict) and base.get("connected")):
+        st["speech_style"] = full["speech_style"]
+    elif not st.get("speech_style"):
+        st["speech_style"] = full.get("speech_style", "whisper")
+
+    for k in ("hw_gain", "ble_address", "band_id", "has_fast_stt", "fast_stt_source", "update", "version"):
+        if k in full:
+            st[k] = full[k]
     if not live_running and mic_running:
         rms = float(mic_st.get("rms_dbfs", -120.0))
         st["level"] = max(0.0, min(1.0, (rms + 55.0) / 45.0))
@@ -353,14 +373,24 @@ def run_desktop(port: int = 8780, fake: bool = False, minimized: bool = False) -
             on_show_window=show_window,
         )
     actual_port = srv.server_port
-    app_window = AppWindow(port=actual_port)
+    tray_holder: list[TrayController] = []
+
+    def _notify(msg: str) -> None:
+        if tray_holder:
+            tray_holder[0].show_notification("Silently", msg)
+
+    tray_label = "menu bar" if sys.platform == "darwin" else "tray"
+    app_window = AppWindow(
+        port=actual_port,
+        on_first_hide_to_tray=lambda: _notify(
+            f"Silently is still running in your {tray_label}. Click the {tray_label} icon anytime to reopen or quit."
+        ),
+    )
     window_holder.append(app_window)
     if hasattr(hub, "register_own_pid_fn"):
         hub.register_own_pid_fn(lambda: {app_window.app_pid} if app_window.app_pid else set())
     srv_thread = threading.Thread(target=srv.serve_forever, name="silently-http", daemon=True)
     srv_thread.start()
-
-    tray_holder: list[TrayController] = []
 
     def push_state(base: dict | None = None) -> None:
         enriched = _enrich_status(hub, base)
@@ -368,10 +398,6 @@ def run_desktop(port: int = 8780, fake: bool = False, minimized: bool = False) -
             pill.update_state(enriched)
         if tray_holder:
             tray_holder[0].update_state(enriched)
-
-    def _notify(msg: str) -> None:
-        if tray_holder:
-            tray_holder[0].show_notification("Silently", msg)
 
     def quit_app() -> None:
         stop_event.set()
@@ -382,22 +408,67 @@ def run_desktop(port: int = 8780, fake: bool = False, minimized: bool = False) -
     if hasattr(hub, "register_quit_fn"):
         hub.register_quit_fn(quit_app)
 
-    def start_dictating() -> None:
+    def start_dictating(engine: str = "auto") -> None:
         try:
-            hub.launch_live()
+            hub.launch_live(engine=engine)
             push_state()
         except (Exception, SystemExit) as e:
             msg = str(e).strip() or "Could not start dictation."
             _notify(msg)
-            if "access code" in msg.lower():
+            low = msg.lower()
+            if "access code" in low or "soniox" in low:
+                show_window()
+
+    def start_fast_mode() -> None:
+        start_dictating("fast")
+
+    def start_personal_mode() -> None:
+        start_dictating("personal")
+
+    def switch_engine(engine: str) -> None:
+        try:
+            if hub.is_live_running() and hub.desktop_bridge.connected:
+                hub.launch_live(engine=engine)
+            else:
+                hub.launch_live(engine=engine)
+            push_state()
+        except (Exception, SystemExit) as e:
+            msg = str(e).strip() or "Could not switch recognition mode."
+            _notify(msg)
+            if "access code" in msg.lower() or "soniox" in msg.lower():
                 show_window()
 
     def stop_dictating() -> None:
         try:
             hub.stop_live()
+            if hub.mic_bridge is not None:
+                hub.stop_mic()
             push_state()
         except (Exception, SystemExit) as e:
             _notify(str(e).strip() or "Could not stop dictation.")
+
+    def reboot_band() -> None:
+        try:
+            res = hub.reboot_band()
+            _notify(res.get("message") or "Restarting your Silently band...")
+            push_state()
+        except (Exception, SystemExit) as e:
+            _notify(str(e).strip() or "Could not restart band.")
+
+    def check_updates() -> None:
+        try:
+            st = hub.updater.check(force=True)
+            push_state()
+            if st.get("update_available"):
+                ver = str(st.get("latest_version") or "").strip().lstrip("v")
+                _notify(f"Silently v{ver} is available. Open Silently to install." if ver else "An update is available.")
+                show_window()
+            elif st.get("error"):
+                _notify(f"Update check failed: {st['error']}")
+            else:
+                _notify(f"Silently v{hub.updater.current_version} is up to date.")
+        except (Exception, SystemExit) as e:
+            _notify(str(e).strip() or "Could not check for updates.")
 
     def toggle_pause_resume(resume_hf: bool) -> None:
         try:
@@ -430,7 +501,18 @@ def run_desktop(port: int = 8780, fake: bool = False, minimized: bool = False) -
                     low = err.lower()
                     if "virtual" in low or "cable" in low or "blackhole" in low or "vb-cable" in low:
                         show_window()
-                        _notify("Install VB-Cable (or open Setup -> Band as Microphone) to route audio to Zoom/Discord.")
+                        if sys.platform == "darwin":
+                            _notify(
+                                "Install BlackHole 2ch (or open Setup -> Wireless Microphone) to use your band in Microsoft Teams, Zoom, and Discord."
+                            )
+                        elif sys.platform == "win32":
+                            _notify(
+                                "Install VB-Cable (or open Setup -> Wireless Microphone) to use your band in Microsoft Teams, Zoom, and Discord."
+                            )
+                        else:
+                            _notify(
+                                "Install a virtual audio cable (or open Setup -> Wireless Microphone) to use your band in Microsoft Teams, Zoom, and Discord."
+                            )
                     else:
                         _notify(err or "Could not start band microphone.")
             else:
@@ -443,11 +525,16 @@ def run_desktop(port: int = 8780, fake: bool = False, minimized: bool = False) -
         on_open=show_window,
         on_quit=quit_app,
         on_start_dictating=start_dictating,
+        on_start_fast=start_fast_mode,
+        on_start_personal=start_personal_mode,
+        on_switch_engine=switch_engine,
         on_stop_dictating=stop_dictating,
         on_toggle_pause_resume=toggle_pause_resume,
         on_toggle_typer=toggle_typer,
         on_toggle_pill=toggle_pill,
         on_toggle_mic=toggle_mic,
+        on_reboot_band=reboot_band,
+        on_check_updates=check_updates,
     )
     tray_holder.append(tray)
 
@@ -455,15 +542,47 @@ def run_desktop(port: int = 8780, fake: bool = False, minimized: bool = False) -
 
     def watch_hub_loop() -> None:
         last_sig = None
+        pdm_err_notified = False
+        low_batt_notified = False
         while not stop_event.wait(0.25):
             try:
                 st = _enrich_status(hub)
                 mic_st = st.get("mic") or {}
                 upd = st.get("update") or {}
+                band = st.get("band") if isinstance(st.get("band"), dict) else {}
+
+                pdm_state = band.get("pdm")
+                if pdm_state == "err":
+                    if not pdm_err_notified:
+                        pdm_err_notified = True
+                        _notify(f"Band microphone error detected. Try Restart Band from the {tray_label} menu.")
+                else:
+                    pdm_err_notified = False
+
+                batt = band.get("battery")
+                is_low_batt = bool(
+                    band.get("low_battery")
+                    and not band.get("vbus")
+                    and batt is not None
+                    and int(batt) < 15
+                )
+                if is_low_batt:
+                    if not low_batt_notified:
+                        low_batt_notified = True
+                        _notify(f"Silently band battery is low ({int(batt)}%). Plug in USB-C to charge.")
+                elif band.get("vbus") or batt is None or int(batt) >= 20:
+                    low_batt_notified = False
+
                 sig = (
                     bool(st.get("live_running")),
                     bool(mic_st.get("running")),
                     mic_st.get("rms_dbfs") if mic_st.get("running") else None,
+                    band.get("battery"),
+                    band.get("power_state"),
+                    pdm_state,
+                    band.get("id"),
+                    st.get("engine"),
+                    st.get("speech_style"),
                     bool(upd.get("update_available")),
                     bool(upd.get("dismissed")),
                     upd.get("latest_version"),
@@ -498,7 +617,13 @@ def run_desktop(port: int = 8780, fake: bool = False, minimized: bool = False) -
             if sys.platform == "darwin":
                 pill_proc, pill_job = _spawn_pill_worker(actual_port)
             else:
-                pill = FloatingPill(on_open_window=show_window)
+                pill = FloatingPill(
+                    on_open_window=show_window,
+                    on_toggle_pause_resume=toggle_pause_resume,
+                    on_switch_engine=switch_engine,
+                    on_stop_dictating=stop_dictating,
+                    on_hide_pill=lambda: toggle_pill(False),
+                )
                 pill_thread = pill.start_thread()
             push_state()
             if not stop_event.is_set():
@@ -507,7 +632,13 @@ def run_desktop(port: int = 8780, fake: bool = False, minimized: bool = False) -
                 app_window.run_blocking(start_hidden=minimized)
         else:
             tray.start(detached=(sys.platform == "darwin"))
-            pill = FloatingPill(on_open_window=show_window)
+            pill = FloatingPill(
+                on_open_window=show_window,
+                on_toggle_pause_resume=toggle_pause_resume,
+                on_switch_engine=switch_engine,
+                on_stop_dictating=stop_dictating,
+                on_hide_pill=lambda: toggle_pill(False),
+            )
             push_state()
             if not stop_event.is_set():
                 if not minimized:

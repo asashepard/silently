@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
 """
-murmur.py: talk to the XIAO nRF52840 Sense running the murmur firmware, over USB or
-Bluetooth (--link; by default USB if it's plugged in with data, else Bluetooth), and record.
+board.py: talk to the Silently band (XIAO nRF52840 Sense running the `silently 2` firmware)
+over Bluetooth LE or USB (--link; default Bluetooth LE), inspect telemetry, and record audio.
 
-    .venv\\Scripts\\python tools\\murmur.py meter
-        live mic loudness and vibration, for finding the mic's sound hole and
-        checking a placement
-    .venv\\Scripts\\python tools\\murmur.py clip --label behind-ear-silence --seconds 10
+    silently board status
+        print live band telemetry (firmware, battery, charging, gain, link, drop counters)
+    silently board meter
+        live mic loudness, vibration, and battery/link stats
+    silently board clip --label behind-ear-silence --seconds 10
         one continuous recording (silence, chewing, talking out loud...)
-    .venv\\Scripts\\python tools\\murmur.py takes --label behind-ear
+    silently board takes --label behind-ear
         whisper each prompt sentence; one file per sentence
-    .venv\\Scripts\\python tools\\murmur.py gestures
+    silently board gestures
         guided session for the stop gesture: teeth and tongue clicks on cue,
         plus chewing, swallowing, talking aloud and moving, to count false triggers
+    silently board reboot
+        soft-reboot the connected band (USB or BLE)
+    silently board dfu
+        enter UF2 firmware-upload mode (USB-C only)
 
 Add --fake to any command to try it without the board.
-Everything lands in ./takes/, and takes/manifest.tsv lists every file.
+Everything lands in data/takes/, and data/takes/manifest.tsv lists every file.
 Audio is 16 kHz 16-bit mono WAV. Next to each one, *_imu.wav holds the
 accelerometer (x, y, z, 0.061 mg per step) at its measured rate (nominally
 833 Hz; the chip runs a few percent off); the imu_offset_ms column says how far
@@ -45,10 +50,21 @@ BOOTLOADER_PID = 0x0045   # double-tapped into upload mode
 
 FRAME_AUDIO, FRAME_IMU, FRAME_TEXT, FRAME_ADPCM = 1, 2, 3, 4
 BLE_NAME = "silently"
+BLE_SVC = "73696c65-6e74-0001-8000-00805f9b34fb"    # primary Silently GATT service
 BLE_DATA = "73696c65-6e74-0002-8000-00805f9b34fb"   # notifications: the frame stream
 BLE_CMD = "73696c65-6e74-0003-8000-00805f9b34fb"    # write: one command
 BLE_PROFILES = [
     ("silently", BLE_DATA, BLE_CMD),
+]
+_BATTERY_CURVE = [
+    (3300, 0),
+    (3600, 10),
+    (3700, 30),
+    (3800, 55),
+    (3900, 70),
+    (4000, 82),
+    (4100, 92),
+    (4200, 100),
 ]
 MANIFEST_COLUMNS = ["kind", "file", "imu_file", "imu_offset_ms", "label", "prompt", "seconds",
                     "rms_dbfs", "peak_dbfs", "missing_samples", "gain", "recorded_at"]
@@ -171,6 +187,183 @@ def write_wav(path, data, rate, channels):
 
 # ------------------------------------------------------------------ board --
 
+def battery_percent(mv: int) -> int:
+    """Convert LiPo millivolts to percentage (0..100) via piecewise discharge curve."""
+    mv = int(mv)
+    if mv <= _BATTERY_CURVE[0][0]:
+        return 0
+    for (v0, p0), (v1, p1) in zip(_BATTERY_CURVE, _BATTERY_CURVE[1:]):
+        if mv <= v1:
+            pct = round(p0 + (p1 - p0) * (mv - v0) / (v1 - v0))
+            return max(0, min(100, int(pct)))
+    return 100
+
+
+def parse_status(line: str) -> dict:
+    """Parse a `silently 2` (or legacy `silently 1` / `fake`) status line into a typed dict."""
+    raw = (line or "").strip()
+    fw_parts = []
+    kv = {}
+    for tok in raw.split():
+        if "=" in tok:
+            k, _, v = tok.partition("=")
+            kv[k.strip()] = v.strip()
+        elif not kv:
+            fw_parts.append(tok)
+
+    def _int(key: str, default=None):
+        val = kv.get(key)
+        if val is None or val == "":
+            return default
+        try:
+            return int(val)
+        except ValueError:
+            return default
+
+    batt_mv = _int("batt_mv", None)
+    vbus = kv.get("vbus", "") in ("1", "true", "on")
+    chg = kv.get("chg", "") in ("1", "true", "on")
+    power_state = "charging" if (vbus and chg) else ("usb_full" if vbus else "battery")
+    pdm = kv.get("pdm") or "ok"
+    imu_overflows = _int("imu_overflows", None)
+    if imu_overflows is None:
+        imu_overflows = _int("imu_missed", 0)
+
+    return {
+        "fw": " ".join(fw_parts),
+        "name": kv.get("name", ""),
+        "link": kv.get("link", ""),
+        "gain": _int("gain", None),
+        "imu": kv.get("imu", ""),
+        "codec": kv.get("codec", ""),
+        "batt_mv": batt_mv,
+        "battery": battery_percent(batt_mv) if batt_mv is not None else None,
+        "vbus": vbus,
+        "chg": chg,
+        "power_state": power_state,
+        "low_battery": bool((not vbus) and batt_mv is not None and batt_mv < 3600),
+        "id": kv.get("id", ""),
+        "pdm": pdm,
+        "pdm_ok": pdm != "err",
+        "imu_hz": _int("imu_hz", None),
+        "imu_g": _int("imu_g", 2),
+        "overruns": _int("overruns", 0),
+        "imu_overflows": imu_overflows,
+        "i2c_errors": _int("i2c_errors", 0),
+        "ble_drops": _int("ble_drops", 0),
+        "pdm_restarts": _int("pdm_restarts", 0),
+        "mtu": _int("mtu", 0),
+        "interval_ms": _int("interval_ms", 0),
+        "data_len": _int("data_len", 0),
+        "phy": _int("phy", 0),
+        "rst": kv.get("rst", ""),
+        "raw": raw,
+    }
+
+
+def match_ble_device(dev, adv, wanted_name: str = "", wanted_address: str = "") -> bool:
+    """Return True if a scanned Bleak device + advertisement matches a Silently band."""
+    wanted_address = (wanted_address or "").strip()
+    if wanted_address:
+        addr = (getattr(dev, "address", None) or "").strip()
+        return addr.lower() == wanted_address.lower()
+    local_name = (getattr(adv, "local_name", None) or getattr(dev, "name", None) or "").strip()
+    uuids = {str(u).lower() for u in (getattr(adv, "service_uuids", None) or ())}
+    wanted_name = (wanted_name or "").strip()
+    if wanted_name:
+        return local_name.lower() == wanted_name.lower()
+    return BLE_SVC in uuids or local_name.lower() == BLE_NAME.lower()
+
+
+def classify_ble_error(exc: Exception) -> tuple[str, str]:
+    """Classify a Bleak / OS Bluetooth exception into (code, user_friendly_message)."""
+    msg = str(exc)
+    low = msg.lower()
+    if any(k in low for k in ("not authorized", "unauthorized", "cbmanagerstateunauthorized")):
+        return (
+            "unauthorized",
+            "Bluetooth permission is denied for Silently. Enable it in System Settings > Privacy & Security > Bluetooth, then try again.",
+        )
+    if any(k in low for k in ("not powered on", "powered_off", "powered off", "turned off", "notready", "no powered bluetooth")):
+        if sys.platform == "darwin":
+            return (
+                "radio_off",
+                "Bluetooth is turned off on this Mac. Turn it on in System Settings > Bluetooth, or plug the band in over USB-C.",
+            )
+        if sys.platform == "win32":
+            return (
+                "radio_off",
+                "Bluetooth is turned off on this computer. Turn it on in Settings > Bluetooth & devices, or plug the band in over USB-C.",
+            )
+        return (
+            "radio_off",
+            "Bluetooth is turned off or BlueZ has no powered adapter. Turn Bluetooth on (e.g. `bluetoothctl power on`) or plug the band in over USB-C.",
+        )
+    if any(k in low for k in ("no bluetooth adapter", "unsupported")):
+        return (
+            "no_adapter",
+            "No Bluetooth adapter available on this computer; plug the band in via USB-C.",
+        )
+    return ("", msg)
+
+
+def scan_ble_bands(timeout: float = 2.5, name: str = "") -> list[dict]:
+    """Discover nearby Silently bands over Bluetooth LE, sorted by strongest RSSI first."""
+    import asyncio
+    from bleak import BleakScanner
+
+    async def _discover():
+        try:
+            found = await BleakScanner.discover(timeout=timeout, return_adv=True)
+            bands = []
+            for dev, adv in found.values():
+                if not match_ble_device(dev, adv, wanted_name=name):
+                    continue
+                local_name = (getattr(adv, "local_name", None) or getattr(dev, "name", None) or "").strip()
+                uuids = {str(u).lower() for u in (getattr(adv, "service_uuids", None) or ())}
+                rssi = getattr(adv, "rssi", None)
+                if rssi is None:
+                    rssi = getattr(dev, "rssi", None)
+                bands.append({
+                    "address": str(getattr(dev, "address", "")),
+                    "name": local_name or BLE_NAME,
+                    "rssi": rssi,
+                    "has_service_uuid": BLE_SVC in uuids,
+                })
+            bands.sort(key=lambda b: b["rssi"] if b["rssi"] is not None else -999, reverse=True)
+            return bands
+        finally:
+            await asyncio.sleep(0.05)
+
+    def _run_fresh_loop():
+        loop = asyncio.new_event_loop()
+        try:
+            return loop.run_until_complete(_discover())
+        finally:
+            loop.close()
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return _run_fresh_loop()
+
+    # Already inside a running event loop: execute in a dedicated worker thread.
+    result = {}
+
+    def _worker():
+        try:
+            result["value"] = _run_fresh_loop()
+        except BaseException as exc:
+            result["error"] = exc
+
+    t = threading.Thread(target=_worker, daemon=True)
+    t.start()
+    t.join()
+    if "error" in result:
+        raise result["error"]
+    return result.get("value", [])
+
+
 def find_port():
     """The board's USB serial port, or None if it isn't plugged in (with data)."""
     from serial.tools import list_ports
@@ -180,8 +373,8 @@ def find_port():
     if running:
         return running[0].device
     if any(p.pid == BOOTLOADER_PID for p in ports):
-        sys.exit("The board is in upload mode (you double-tapped reset). "
-                 "Tap reset once, wait 2 seconds, and try again.")
+        sys.exit("The band is in USB firmware-upload mode (XIAO-SENSE). "
+                 "Unplug the USB-C cable, wait 3 seconds, and plug it back in (or finish uploading firmware).")
     return None
 
 
@@ -206,29 +399,42 @@ def open_serial(port):
 
 class BleLink:
     """The board over Bluetooth LE, looking like a serial port to Board: read() returns the
-    byte stream from its notifications, write() sends a command. Finds the board by name and
-    reconnects by itself if the link drops."""
+    byte stream from its notifications, write() sends a command. Finds the board by service UUID,
+    name, or address and reconnects by itself if the link drops."""
 
-    def __init__(self, name="", timeout=15.0):
+    def __init__(self, name="", timeout=15.0, address=""):
         import asyncio
-        self.name = name
+        self.name = (name or "").strip()
+        self.address = (address or "").strip()
+        self.connected_address = ""
         self.cmd_uuid = BLE_CMD
         self.buf = bytearray()
         self.cond = threading.Condition()
         self.client = None
+        self.fast = None
+        self.conn_gen = 0
         self.connected = threading.Event()
         self.running = True
         self.radio_off = False
+        self.ble_error_code = ""
+        self.ble_error_msg = ""
+        self._run_future = None
         self.loop = asyncio.new_event_loop()
-        threading.Thread(target=self.loop.run_forever, daemon=True).start()
-        asyncio.run_coroutine_threadsafe(self._run(), self.loop)
+        self._thread = threading.Thread(target=self.loop.run_forever, daemon=True)
+        self._thread.start()
+        self._run_future = asyncio.run_coroutine_threadsafe(self._run(), self.loop)
         print("Looking for the band over Bluetooth...", flush=True)
         if not self.connected.wait(timeout):
+            err_code = self.ble_error_code
+            err_msg = self.ble_error_msg
+            radio_off = self.radio_off
             self.close()
-            if self.radio_off:
-                sys.exit("Bluetooth is turned off on this computer. Turn it on (Settings > Bluetooth & devices), "
-                         "or plug the band in by USB.")
-            target = name or BLE_NAME
+            if err_code in ("unauthorized", "radio_off", "no_adapter") and err_msg:
+                sys.exit(err_msg)
+            if radio_off:
+                _, msg = classify_ble_error(RuntimeError("powered_off"))
+                sys.exit(msg)
+            target = self.address or self.name or BLE_NAME
             sys.exit(f"Couldn't find '{target}' over Bluetooth. Check it's on (charged battery, or "
                      "plugged in for power), within a few metres, and running the Silently firmware.")
 
@@ -237,33 +443,81 @@ class BleLink:
         from bleak import BleakClient, BleakScanner
 
         profiles = {n: (d, c) for n, d, c in BLE_PROFILES}
-        wanted = {self.name} if self.name else set(profiles)
 
         while self.running:
             try:
-                dev = await BleakScanner.find_device_by_filter(lambda d, _: d.name in wanted, timeout=10.0)
+                dev = None
+                adv = None
+                if self.address:
+                    dev = await BleakScanner.find_device_by_address(self.address, timeout=4.0)
+                else:
+                    found = await BleakScanner.discover(timeout=4.0, return_adv=True)
+                    matches = [
+                        (d, a) for d, a in found.values()
+                        if match_ble_device(d, a, wanted_name=self.name, wanted_address=self.address)
+                    ]
+                    if matches:
+                        matches.sort(
+                            key=lambda pair: (
+                                pair[1].rssi if getattr(pair[1], "rssi", None) is not None
+                                else (getattr(pair[0], "rssi", None) if getattr(pair[0], "rssi", None) is not None else -999)
+                            ),
+                            reverse=True,
+                        )
+                        dev, adv = matches[0]
+
+                self.radio_off = False
+                self.ble_error_code = ""
+                self.ble_error_msg = ""
+
                 if dev is None:
                     continue
-                data_uuid, cmd_uuid = profiles.get(dev.name, (BLE_DATA, BLE_CMD))
+
+                dev_name = (getattr(adv, "local_name", None) or getattr(dev, "name", None) or self.name or BLE_NAME).strip()
+                data_uuid, cmd_uuid = profiles.get(dev_name, (BLE_DATA, BLE_CMD))
                 self.cmd_uuid = cmd_uuid
                 lost = asyncio.Event()
                 async with BleakClient(dev, disconnected_callback=lambda _: lost.set()) as client:
+                    with self.cond:
+                        self.buf.clear()
+                        self.conn_gen += 1
+                        self.cond.notify_all()
                     await client.start_notify(data_uuid, self._on_data)
                     self.fast = self._fast_link(client)
                     self.client = client
-                    print(f"  (band '{dev.name}' connected over Bluetooth, MTU {client.mtu_size})", flush=True)
+                    self.connected_address = getattr(dev, "address", "") or self.address
+                    self.radio_off = False
+                    self.ble_error_code = ""
+                    self.ble_error_msg = ""
+                    print(f"  (band '{dev_name}' [{self.connected_address}] connected over Bluetooth, MTU {client.mtu_size})", flush=True)
                     self.connected.set()
                     await lost.wait()
+            except asyncio.CancelledError:
+                break
             except Exception as e:
-                if "not powered on" in str(e) or "POWERED_OFF" in str(e):
-                    if not self.radio_off:
-                        print("  (Bluetooth is off on this computer: turn it on, and I'll keep looking)", flush=True)
-                    self.radio_off = True
+                code, msg = classify_ble_error(e)
+                if code:
+                    prev_code = self.ble_error_code
+                    self.ble_error_code = code
+                    self.ble_error_msg = msg
+                    if code == "radio_off":
+                        self.radio_off = True
+                    if prev_code != code:
+                        print(f"  (Bluetooth: {msg})", flush=True)
                     await asyncio.sleep(2.0)
                 elif self.running:
+                    self.ble_error_code = ""
+                    self.ble_error_msg = msg
                     print(f"  (Bluetooth: {e or type(e).__name__}; retrying)", flush=True)
                     await asyncio.sleep(1.0)
             finally:
+                if self.fast is not None:
+                    try:
+                        self.fast.close()
+                    except Exception:
+                        pass
+                    finally:
+                        self.fast = None
                 self.client = None
             if self.running and self.connected.is_set():
                 print("  (lost the board's Bluetooth link; reconnecting...)", flush=True)
@@ -297,44 +551,95 @@ class BleLink:
             del self.buf[:n]
             return data
 
-    def write(self, data):
+    def write(self, data) -> bool:
         import asyncio
         client = self.client
-        if client is None:
-            return
-        for line in data.decode().split():
+        if client is None or not self.running or self.loop.is_closed():
+            return False
+        text = data.decode(errors="replace") if isinstance(data, (bytes, bytearray)) else str(data)
+        ok = True
+        for raw_line in text.splitlines():
+            cmd = raw_line.strip()
+            if not cmd:
+                continue
+            payload = cmd.encode()
             try:
                 asyncio.run_coroutine_threadsafe(
-                    client.write_gatt_char(self.cmd_uuid, line.encode(), response=False), self.loop).result(2)
+                    client.write_gatt_char(self.cmd_uuid, payload, response=True), self.loop
+                ).result(2)
             except Exception:
-                pass
+                try:
+                    asyncio.run_coroutine_threadsafe(
+                        client.write_gatt_char(self.cmd_uuid, payload, response=False), self.loop
+                    ).result(2)
+                except Exception:
+                    ok = False
+        return ok
 
     def close(self):
         import asyncio
         self.running = False
-        client = self.client
-        if client is not None:
+        with self.cond:
+            self.cond.notify_all()
+        if self._run_future is not None and not self.loop.is_closed():
             try:
-                asyncio.run_coroutine_threadsafe(client.disconnect(), self.loop).result(3)
+                self.loop.call_soon_threadsafe(self._run_future.cancel)
             except Exception:
                 pass
-        self.loop.call_soon_threadsafe(self.loop.stop)
+            try:
+                self._run_future.result(2)
+            except Exception:
+                pass
+        client = self.client
+        if client is not None and not self.loop.is_closed():
+            try:
+                asyncio.run_coroutine_threadsafe(client.disconnect(), self.loop).result(2)
+            except Exception:
+                pass
+        if not self.loop.is_closed():
+            try:
+                self.loop.call_soon_threadsafe(self.loop.stop)
+            except Exception:
+                pass
+        if self._thread is not None and self._thread.is_alive():
+            self._thread.join(timeout=2.0)
+        if not self.loop.is_closed():
+            try:
+                self.loop.close()
+            except Exception:
+                pass
 
 
 class FakeBoard:
     """Stands in for the board: a noise floor, a whisper-like burst for 1.2 s of
-    every 3 s, and an accelerometer reading 1 g plus noise."""
+    every 3 s, an accelerometer reading 1 g plus noise, and `silently 2` status frames."""
 
     def __init__(self):
         self.t0 = time.monotonic()
         self.audio_idx = 0
         self.imu_n = 0
         self.gain = 40
+        self.imu_on = True
+        self.codec = "adpcm"
+        self.imu_hz = 833
+        self.imu_g = 2
+        self.last_status_t = 0.0
         self.out = bytearray()
         self.rng = np.random.default_rng(0)
+        self._emit_status()
 
     def _frame(self, kind, payload):
         self.out += bytes([0xA5, 0x5A, kind, len(payload) & 0xFF, len(payload) >> 8]) + payload
+
+    def _emit_status(self):
+        line = (
+            f"silently 2 name={BLE_NAME} link=usb gain={self.gain} "
+            f"imu={'on' if self.imu_on else 'off'} codec={self.codec} "
+            f"batt_mv=3980 overruns=0 imu_overflows=0 i2c_errors=0 ble_drops=0 "
+            f"imu_hz={self.imu_hz} pdm_restarts=0 mtu=247 interval_ms=15 "
+            f"data_len=251 phy=2 id=fake0001 vbus=0 chg=0 rst=0 imu_g={self.imu_g} pdm=ok"
+        )
+        self._frame(FRAME_TEXT, line.encode())
 
     def _fill(self):
         now = time.monotonic() - self.t0
@@ -346,12 +651,18 @@ class FakeBoard:
             x = np.clip(x * scale, -32768, 32767)
             self._frame(FRAME_AUDIO, self.audio_idx.to_bytes(4, "little") + x.astype("<i2").tobytes())
             self.audio_idx += 160
-        while self.imu_n + 16 <= int(now * IMU_RATE):
-            first = int(self.imu_n * RATE / IMU_RATE)
-            r = self.rng.normal(0, 20, (16, 3))
-            r[:, 2] += 1000 / MG_PER_LSB
-            self._frame(FRAME_IMU, first.to_bytes(4, "little") + r.astype("<i2").tobytes())
-            self.imu_n += 16
+        if self.imu_on:
+            while self.imu_n + 16 <= int(now * IMU_RATE):
+                first = int(self.imu_n * RATE / IMU_RATE)
+                r = self.rng.normal(0, 20, (16, 3))
+                r[:, 2] += 1000 / MG_PER_LSB
+                self._frame(FRAME_IMU, first.to_bytes(4, "little") + r.astype("<i2").tobytes())
+                self.imu_n += 16
+        else:
+            self.imu_n = int(now * IMU_RATE)
+        if now - self.last_status_t >= 1.0:
+            self.last_status_t = now
+            self._emit_status()
 
     @property
     def in_waiting(self):
@@ -368,10 +679,32 @@ class FakeBoard:
         return data
 
     def write(self, data):
-        for line in data.decode().split():
-            if line.startswith("g") and line[1:].isdigit():
-                self.gain = int(line[1:])
-        self._frame(FRAME_TEXT, f"fake gain={self.gain} imu=on overruns=0 imu_missed=0".encode())
+        text = data.decode(errors="replace") if isinstance(data, (bytes, bytearray)) else str(data)
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if line == "REBOOT!":
+                self.t0 = time.monotonic()
+                self.audio_idx = 0
+                self.imu_n = 0
+                self.last_status_t = 0.0
+            elif line.startswith("g") and line[1:].isdigit():
+                g = int(line[1:])
+                if 0 <= g <= 80:
+                    self.gain = g
+            elif line in ("i0", "i1"):
+                self.imu_on = line == "i1"
+            elif line in ("c0", "c1"):
+                self.codec = "raw" if line == "c0" else "adpcm"
+            elif line in ("f0", "f1"):
+                self.imu_hz = 3330 if line == "f1" else 833
+            elif line in ("a2", "a4", "a8"):
+                self.imu_g = int(line[1:])
+            elif line == "?":
+                pass
+        self._emit_status()
+        return True
 
     def close(self):
         pass
@@ -387,7 +720,7 @@ class Board:
     JUMP_SAMPLES = RATE * 60      # an audio frame this far from the stream needs the next frame to agree (_handle)
     RESTART_SAMPLES = RATE * 10   # ...unless it's near zero: the board restarted
 
-    def __init__(self, port=None, fake=False, ser=None, link="ble", name=""):
+    def __init__(self, port=None, fake=False, ser=None, link="ble", name="", address=""):
         if ser is None and not fake:
             if port and link == "ble":
                 link = "usb"
@@ -395,11 +728,14 @@ class Board:
                 link = "usb" if port or find_port() else "ble"
         # wireless: gaps mean the link is catching up (Bluetooth, or a phone relaying it): wait, don't quit
         self.wireless = (ser is None and not fake and link == "ble") or getattr(ser, "wireless", False)
-        self.ser = ser or (FakeBoard() if fake else BleLink(name) if self.wireless else open_serial(port))
+        self.ser = ser or (FakeBoard() if fake else BleLink(name, address=address) if self.wireless else open_serial(port))
         self.lock = threading.Lock()
+        self._sticky_lock = threading.Lock()
+        self._sticky_cmds: dict[str, str] = {}
         self.audio = collections.deque()   # (first sample index, int16 samples)
         self.imu = collections.deque()     # (audio index of first reading, int16 (n, 3))
         self.status = ""
+        self.status_at = 0.0
         self.missing = 0                   # samples the board dropped, total
         self.next_idx = None               # index just past the newest sample
         self._jump = None                  # where a far-off frame said the stream goes on, until the next one agrees
@@ -416,13 +752,78 @@ class Board:
         self.ser.close()
 
     def send(self, line):
-        self.ser.write((line + "\n").encode())
+        cmd = (line or "").strip()
+        if cmd and cmd not in ("?", "REBOOT!", "DFU!UF2") and cmd[0] in ("g", "i", "c", "f", "a"):
+            with self._sticky_lock:
+                self._sticky_cmds[cmd[0]] = cmd
+        return self.ser.write((cmd + "\n").encode())
+
+    def _replay_sticky_async(self):
+        with self._sticky_lock:
+            cmds = list(self._sticky_cmds.values())
+        cmds.append("?")
+
+        def _worker():
+            time.sleep(0.05)
+            for cmd in cmds:
+                if not self.running:
+                    return
+                try:
+                    self.ser.write((cmd + "\n").encode())
+                except Exception:
+                    return
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def telemetry(self) -> dict:
+        """Return parsed `silently 2` telemetry augmented with host connection state."""
+        info = parse_status(self.status)
+        if self.error or not self.running:
+            connected = False
+        elif isinstance(self.ser, BleLink):
+            connected = self.ser.client is not None
+        else:
+            connected = True
+        info.update({
+            "connected": connected,
+            "wireless": bool(self.wireless),
+            "ble_address": getattr(self.ser, "connected_address", "") or getattr(self.ser, "address", ""),
+            "status_age_s": round(time.monotonic() - self.status_at, 1) if self.status_at else None,
+        })
+        return info
+
+    def reboot(self) -> bool:
+        """Send a soft-reboot command (`REBOOT!`) to the connected band."""
+        self.send("REBOOT!")
+        return True
+
+    def enter_dfu(self) -> bool:
+        """Reboot a USB-connected band into UF2 bootloader mode (`DFU!UF2`). Refuses over BLE."""
+        if self.wireless or self.telemetry().get("link") == "ble":
+            raise RuntimeError("DFU!UF2 is USB-only; plug the band in over USB-C.")
+        self.send("DFU!UF2")
+        return True
 
     def _reader(self):
         buf = bytearray()
+        last_gen = getattr(self.ser, "conn_gen", 0)
         try:
             while self.running:
+                gen = getattr(self.ser, "conn_gen", 0)
+                if gen != last_gen:
+                    buf.clear()
+                    with self.lock:
+                        self._jump = None
+                    last_gen = gen
+                    self._replay_sticky_async()
                 chunk = self.ser.read(max(1, self.ser.in_waiting))
+                gen = getattr(self.ser, "conn_gen", 0)
+                if gen != last_gen:
+                    buf.clear()
+                    with self.lock:
+                        self._jump = None
+                    last_gen = gen
+                    self._replay_sticky_async()
                 if not chunk:
                     continue
                 buf += chunk
@@ -452,6 +853,7 @@ class Board:
     def _handle(self, kind, payload):
         if kind == FRAME_TEXT:
             self.status = payload.decode(errors="replace")
+            self.status_at = time.monotonic()
             return
         if len(payload) < 4:
             return
@@ -497,9 +899,11 @@ class Board:
         while self.next_idx is None:
             if self.error:
                 sys.exit(f"Lost the board: {self.error}")
+            if self.status and not parse_status(self.status).get("pdm_ok", True):
+                sys.exit("The band's microphone reported an error (pdm=err). Try restarting the band.")
             if time.monotonic() > end:
-                sys.exit("Connected, but no audio is arriving. Unplug the board, plug it back in, "
-                         "and try again.")
+                sys.exit("Connected, but no audio is arriving. Unplug and replug the USB-C cable "
+                         "(or restart the band in the app), and try again.")
             time.sleep(0.05)
         time.sleep(0.3)  # let the mic settle after the port opens
 
@@ -508,8 +912,8 @@ class Board:
             sys.exit(f"\nLost the board: {self.error}")
         # Over Bluetooth a gap means the link is reconnecting by itself: the index just waits.
         if not self.wireless and time.monotonic() - self.last_audio > 1.0:
-            sys.exit("\nThe board stopped sending audio, so this recording wasn't saved. Tap the "
-                     "board's reset button once, wait 2 seconds, and run the command again.")
+            sys.exit("\nThe band stopped sending audio, so this recording wasn't saved. Unplug and replug "
+                     "the USB-C cable (or restart the band in the app) and run the command again.")
         with self.lock:
             return self.next_idx
 
@@ -616,11 +1020,88 @@ def level_warning(audio):
 
 
 def connect(args):
-    board = Board(port=args.port, fake=args.fake, link=args.link, name=getattr(args, "ble_name", ""))
+    board = Board(
+        port=args.port,
+        fake=args.fake,
+        link=args.link,
+        name=getattr(args, "ble_name", ""),
+        address=getattr(args, "ble_address", ""),
+    )
     board.wait_for_audio()
     board.send(f"g{args.gain}")
     time.sleep(0.2)
     return board
+
+
+def cmd_status(args):
+    import json
+
+    board = Board(
+        port=args.port,
+        fake=args.fake,
+        link=args.link,
+        name=getattr(args, "ble_name", ""),
+        address=getattr(args, "ble_address", ""),
+    )
+    try:
+        board.send("?")
+        deadline = time.monotonic() + 2.5
+        while not board.status and time.monotonic() < deadline:
+            if board.error:
+                sys.exit(f"Lost the board: {board.error}")
+            time.sleep(0.05)
+        info = board.telemetry()
+        if getattr(args, "json", False):
+            print(json.dumps(info, indent=2))
+            return
+        pwr = {"charging": "charging", "usb_full": "usb", "battery": "battery"}.get(info["power_state"], info["power_state"])
+        batt = f"{info['battery']}% ({info['batt_mv']} mV, {pwr})" if info["battery"] is not None else "unknown"
+        print(f"Firmware:    {info['fw'] or '(unknown)'}")
+        print(f"Band ID:     {info['id'] or '(unknown)'}")
+        print(f"Link:        {info['link'] or ('ble' if info['wireless'] else 'usb')}"
+              + (f" [{info['ble_address']}]" if info["ble_address"] else ""))
+        print(f"Battery:     {batt}" + ("  [LOW BATTERY]" if info["low_battery"] else ""))
+        print(f"Microphone:  pdm={info['pdm']}  gain={info['gain']}  pdm_restarts={info['pdm_restarts']}")
+        print(f"IMU:         {info['imu'] or '(unknown)'}  hz={info['imu_hz']}  range=+/-{info['imu_g']}g")
+        print(f"BLE / Drops: codec={info['codec']}  mtu={info['mtu']}  phy={info['phy']}M  interval={info['interval_ms']}ms  "
+              f"ble_drops={info['ble_drops']}  overruns={info['overruns']}  i2c_errors={info['i2c_errors']}")
+    finally:
+        board.close()
+
+
+def cmd_reboot(args):
+    board = Board(
+        port=args.port,
+        fake=args.fake,
+        link=args.link,
+        name=getattr(args, "ble_name", ""),
+        address=getattr(args, "ble_address", ""),
+    )
+    try:
+        board.reboot()
+        time.sleep(0.2)
+        print("Sent REBOOT! to the Silently band.")
+    finally:
+        board.close()
+
+
+def cmd_dfu(args):
+    board = Board(
+        port=args.port,
+        fake=args.fake,
+        link=args.link,
+        name=getattr(args, "ble_name", ""),
+        address=getattr(args, "ble_address", ""),
+    )
+    try:
+        try:
+            board.enter_dfu()
+        except RuntimeError as e:
+            sys.exit(str(e))
+        time.sleep(0.2)
+        print("Sent DFU!UF2 over USB. The XIAO-SENSE bootloader drive should mount shortly.")
+    finally:
+        board.close()
 
 
 def cmd_meter(args):
@@ -638,9 +1119,16 @@ def cmd_meter(args):
             rms, peak = levels(audio)
             history.append(rms)
             imu, _, _ = board.imu_between(end - RATE // 5, end)
-            bar = "#" * int(max(0, min(40, (rms + 90) / 2)))
-            sys.stdout.write(f"\r  mic {rms:6.1f} {bar:<40}| hold {max(history):6.1f}  peak {peak:6.1f}"
-                             f"  vib {vibration_mg(imu):6.1f} mg  dropped {board.missing}  ")
+            bar = "#" * int(max(0, min(32, (rms + 90) / 2.5)))
+            tel = board.telemetry()
+            pwr_tag = {"charging": "chg", "usb_full": "usb", "battery": "bat"}.get(tel["power_state"], "bat")
+            batt_str = f"{tel['battery']:>3d}%({pwr_tag})" if tel["battery"] is not None else " --%(---)"
+            id_str = tel["id"] or "--------"
+            sys.stdout.write(
+                f"\r  mic {rms:6.1f} {bar:<32}| hold {max(history):6.1f}  peak {peak:6.1f}"
+                f"  vib {vibration_mg(imu):5.1f}mg  bat {batt_str}  id={id_str}  pdm={tel['pdm']}"
+                f"  drops={tel['ble_drops']}  miss={board.missing}  "
+            )
             sys.stdout.flush()
     except (KeyboardInterrupt, EOFError):
         print()
@@ -1110,11 +1598,16 @@ def main():
     common.add_argument("--port", help="serial port, e.g. COM5 (found automatically)")
     common.add_argument("--fake", action="store_true", help="use a simulated board")
     common.add_argument("--ble-name", default="", help="Bluetooth device name override (default: silently)")
+    common.add_argument("--ble-address", default="", help="Bluetooth MAC/UUID address of a specific band")
     common.add_argument("--link", choices=("ble", "usb", "auto"), default="ble",
                         help="ble (default): Bluetooth LE; usb: USB serial; auto: USB if plugged in, else BLE")
     common.add_argument("--gain", type=int, default=40, help="mic gain 0-80, 40 = 0 dB (default 40)")
     common.add_argument("--out", default=TAKES_DIR, help="output folder (default data/takes)")
 
+    p = sub.add_parser("status", parents=[common], help="print live silently 2 band telemetry")
+    p.add_argument("--json", action="store_true", help="output telemetry as JSON")
+    sub.add_parser("reboot", parents=[common], help="soft-reboot the connected band (USB or BLE)")
+    sub.add_parser("dfu", parents=[common], help="enter UF2 bootloader mode (USB-C only)")
     sub.add_parser("meter", parents=[common], help="live levels")
     p = sub.add_parser("clip", parents=[common], help="one continuous recording")
     p.add_argument("--label", required=True)
@@ -1148,7 +1641,8 @@ def main():
     args = ap.parse_args()
     if not 0 <= args.gain <= 80:
         ap.error("--gain must be 0-80")
-    {"meter": cmd_meter, "clip": cmd_clip, "takes": cmd_takes, "read": cmd_read,
+    {"status": cmd_status, "reboot": cmd_reboot, "dfu": cmd_dfu, "meter": cmd_meter,
+     "clip": cmd_clip, "takes": cmd_takes, "read": cmd_read,
      "gestures": cmd_gestures}[args.command](args)
 
 

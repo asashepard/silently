@@ -36,11 +36,15 @@ RATE = 16000
 MIN_SECONDS = 1.0     # shorter clips are hands-free fragments, not sentences (every recorded take is > 2 s)
 MIN_CONTRAST = 5.0    # dB between the loud and quiet parts of a clip; 99% of the recorded takes have > 6.3
 MAX_SECONDS = 12.0    # longer "sentences" are noise run together (every recorded take is < 9.1 s): not sent
+FAST_MIN_SECONDS = 0.25
+FAST_MAX_SECONDS = 28.0
+FAST_MIN_CONTRAST = 3.0
 # A sentence the speaker held the screen for (hold to talk) is theirs by intent: no contrast test (in a noisy room the
 # quiet parts aren't quiet) and a longer limit (Whisper reads up to 30 s)
 HELD_MIN_SECONDS, HELD_MAX_SECONDS = 0.5, 28.0
 _spec_pool = concurrent.futures.ThreadPoolExecutor(2, thread_name_prefix="silent-spec")  # (threads start on first use)
-_order = {"sent": 0, "lock": None}  # one sentence at a time, in order; a newer one replaces any still waiting
+_order = {"sent": 0, "lock": None, "loop": None}  # one sentence at a time, in order; a newer one replaces any still waiting
+_STT_HPF_SOS = None
 SPECULATE_AFTER = float(os.environ.get("SILENTLY_SPECULATE_AFTER", "0.5")) if os.environ.get("SILENTLY_SPECULATE") == "1" else 0.0
 PARTIALS = os.environ.get("SILENTLY_PARTIALS") == "1"
 PARTIAL_EVERY = float(os.environ.get("SILENTLY_PARTIAL_EVERY", "1.0"))  # s between partials, at most
@@ -123,6 +127,113 @@ def auth_token(token=""):
     return tok or os.environ.get("SILENTLY_TOKEN", "")
 
 
+def _stt_hpf_sos():
+    global _STT_HPF_SOS
+    if _STT_HPF_SOS is None:
+        from scipy.signal import butter
+        _STT_HPF_SOS = butter(2, 90, "highpass", fs=RATE, output="sos")
+    return _STT_HPF_SOS
+
+
+def preprocess_for_stt(pcm_i16: np.ndarray) -> np.ndarray:
+    """Condition 16 kHz int16 throat-mic audio for real-time STT:
+    DC removal, 2nd-order 90 Hz Butterworth HPF, robust p99 normalization (gain clamped to [0.5, 60.0]),
+    and gentle tanh soft-limiter."""
+    from scipy.signal import sosfilt
+
+    arr = np.asarray(pcm_i16)
+    if arr.size == 0:
+        return np.zeros(0, dtype=np.int16)
+    x = arr.astype(np.float64)
+    x -= x.mean()
+    x = sosfilt(_stt_hpf_sos(), x)
+    p99 = float(np.percentile(np.abs(x), 99.0))
+    if p99 > 1e-6:
+        gain = float(np.clip((0.55 * 32768.0) / p99, 0.5, 60.0))
+        y = x * gain
+    else:
+        y = x
+    lim = 0.92 * 32768.0
+    y = lim * np.tanh(y / lim)
+    return np.clip(y, -32768, 32767).astype(np.int16)
+
+
+def _hpf_contrast(pcm: np.ndarray) -> float:
+    """Post-90 Hz HPF contrast (95th minus 10th percentile 50 ms RMS dB)."""
+    from scipy.signal import sosfilt
+
+    arr = np.asarray(pcm)
+    if arr.size < 2 * (RATE // 20):
+        return 0.0
+    x = arr.astype(np.float64)
+    x -= x.mean()
+    x = sosfilt(_stt_hpf_sos(), x)
+    return contrast(x)
+
+
+def _friendly_stt_error(exc: Exception) -> str:
+    """Translate HTTP/network/auth/balance errors into a clear user-facing message."""
+    code = getattr(exc, "http_status", None) or getattr(exc, "code", None)
+    raw = str(exc or "").strip()
+    low = raw.lower()
+    if code == 402 or "402" in low or any(k in low for k in ("insufficient credit", "insufficient balance", "out of credit", "payment required")):
+        return "Insufficient Silently Cloud credit. Top up your balance in Setup or switch to a local Soniox API key."
+    if code in (401, 403) or "401" in low or any(k in low for k in ("invalid access code", "invalid code", "invalid api key", "unauthorized", "forbidden", "expired")):
+        return "Invalid or expired access code / API key. Check your credentials in Setup."
+    if code in (502, 503, 504) or "503" in low or any(k in low for k in ("unavailable", "bad gateway", "service busy", "timed out", "timeout")):
+        return "Speech service is temporarily unavailable. Check your connection or try again shortly."
+    if isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError, OSError)) or any(
+        k in low for k in ("getaddrinfo", "connection refused", "connection reset", "name or service", "network")
+    ):
+        return "Could not reach the speech service. Check your internet connection."
+    return raw or type(exc).__name__
+
+
+def soniox_direct_stt(pcm_i16: np.ndarray, api_key: str, timeout: float = 20.0) -> str:
+    """Stream conditioned 16 kHz int16 PCM directly to Soniox real-time WebSocket (stt-rt-v5) with zero sleep."""
+    import websockets
+
+    if not api_key:
+        raise RuntimeError("Missing SONIOX_API_KEY.")
+    conditioned = preprocess_for_stt(pcm_i16)
+    pcm_bytes = conditioned.astype("<i2").tobytes()
+
+    async def _run() -> str:
+        async with websockets.connect(
+            "wss://stt-rt.soniox.com/transcribe-websocket",
+            additional_headers={"Authorization": f"Bearer {api_key}"},
+            max_size=None,
+            open_timeout=timeout,
+        ) as ws:
+            await ws.send(json.dumps({
+                "model": "stt-rt-v5",
+                "audio_format": "pcm_s16le",
+                "sample_rate": RATE,
+                "num_channels": 1,
+                "language_hints": ["en"],
+            }))
+            chunk_bytes = 16000  # 0.5 s of 16 kHz int16 PCM, zero artificial sleep
+            for i in range(0, len(pcm_bytes), chunk_bytes):
+                await ws.send(pcm_bytes[i:i + chunk_bytes])
+            await ws.send("")
+            words = []
+            async for message in ws:
+                msg = json.loads(message)
+                if msg.get("error_code"):
+                    err = RuntimeError(f"Soniox {msg['error_code']}: {msg.get('error_message')}")
+                    err.http_status = msg.get("error_code")
+                    raise err
+                for t in msg.get("tokens", []):
+                    txt = t.get("text", "")
+                    if t.get("is_final") and txt and not (txt.startswith("<") and txt.endswith(">")):
+                        words.append(txt)
+                if msg.get("finished"):
+                    break
+            return "".join(words).strip()
+
+    return asyncio.run(asyncio.wait_for(_run(), timeout=timeout))
+
+
 def contrast(pcm):
     """dB between a clip's loud (95th percentile) and quiet (10th) 50 ms frames: low means no speech in it."""
     x = pcm.astype(np.float32) - pcm.mean()
@@ -202,7 +313,9 @@ def post(url, item, timeout=180, on_line=None, token=""):
                     on_line(ans)
             return ans
     except urllib.error.HTTPError as e:
-        raise RuntimeError(_http_error_message(e)) from None
+        err = RuntimeError(_http_error_message(e))
+        err.http_status = e.code
+        raise err from None
     finally:
         METER.waiting -= 1
 
@@ -231,7 +344,9 @@ def cloud_post(path: str, payload: dict, timeout: float = 30.0, cloud_url: str =
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
-        raise RuntimeError(_http_error_message(e)) from None
+        err = RuntimeError(_http_error_message(e))
+        err.http_status = e.code
+        raise err from None
 
 
 def cloud_stt(pcm_i16: np.ndarray, timeout: float = 30.0) -> str:
@@ -264,7 +379,9 @@ def cloud_status(cloud_url: str, token: str, timeout: float = 15.0) -> dict:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
-        raise RuntimeError(_http_error_message(e)) from None
+        err = RuntimeError(_http_error_message(e))
+        err.http_status = e.code
+        raise err from None
 
 
 def cloud_upload_enrollment(cloud_url: str, token: str, speaker: str, npz_path: str,
@@ -287,18 +404,140 @@ def cloud_upload_enrollment(cloud_url: str, token: str, speaker: str, npz_path: 
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
-        raise RuntimeError(_http_error_message(e)) from None
+        err = RuntimeError(_http_error_message(e))
+        err.http_status = e.code
+        raise err from None
+
+
+class FastSttASR:
+    """Low-latency STT recognizer implementing the SilentASR interface via cloud_stt or direct Soniox WS."""
+
+    _order = {"sent": 0, "lock": None, "loop": None}
+
+    def __init__(self, *, use_cloud: bool = True, api_key: str = "", min_seconds: float = FAST_MIN_SECONDS,
+                 timeout: float = 25.0, speech_style: str = "whisper"):
+        self.use_cloud = bool(use_cloud)
+        self.api_key = api_key or ""
+        self.min_seconds = float(min_seconds)
+        self.timeout = float(timeout)
+        self.speech_style = speech_style or "whisper"
+        self.chunks = []
+        self.held = False
+        self.heard_words = False
+        self.heard_japanese = False
+        self.words_since_fin = 0
+        self.partial = ""
+        self.say_again = False
+        self.skipped = False
+        self.answer = {}
+        self.error = ""
+        self.result = asyncio.get_running_loop().create_future()
+        self.final = None
+        self.task = None
+        self.samples = 0
+        self.show_partials = False
+        self.ended = False
+
+    def feed(self, pcm: bytes):
+        self.chunks.append(pcm)
+        self.samples += len(pcm) // 2
+        if self.samples >= self.min_seconds * RATE:
+            self.heard_words = True
+
+    def finalize(self):
+        f = asyncio.get_running_loop().create_future()
+        f.set_result("")
+        return f
+
+    def speculate(self, mark, keep):
+        return
+
+    def update_partial(self, mark):
+        return
+
+    def finish(self, mark=None):
+        self.ended = True
+        pcm = np.frombuffer(b"".join(self.chunks), np.int16)
+        c = _hpf_contrast(pcm)
+        if self.held:
+            bad = not (self.min_seconds * RATE <= len(pcm) <= FAST_MAX_SECONDS * RATE)
+        else:
+            bad = len(pcm) < self.min_seconds * RATE or len(pcm) > FAST_MAX_SECONDS * RATE or c < FAST_MIN_CONTRAST
+        if bad:
+            print(f"  [fast] not sent: {len(pcm) / RATE:.2f} s, contrast {c:.1f} dB", flush=True)
+            if not self.result.done():
+                self.result.set_result("")
+            return
+        type(self)._order["sent"] += 1
+        self.task = asyncio.ensure_future(self._ask(pcm, type(self)._order["sent"]))
+
+    async def _ask(self, pcm: np.ndarray, n: int):
+        order = type(self)._order
+        loop = asyncio.get_running_loop()
+        if order["lock"] is None or order["loop"] is not loop:
+            order["lock"] = asyncio.Lock()
+            order["loop"] = loop
+        async with order["lock"]:
+            if n < order["sent"]:
+                self.skipped = True
+                print("  [fast] skipped: a newer utterance came while this one waited", flush=True)
+                if not self.result.done():
+                    self.result.set_result("")
+                return
+            t0 = time.monotonic()
+            try:
+                if self.use_cloud:
+                    conditioned = preprocess_for_stt(pcm)
+                    text = await asyncio.to_thread(cloud_stt, conditioned, self.timeout)
+                elif self.api_key:
+                    text = await asyncio.to_thread(soniox_direct_stt, pcm, self.api_key, self.timeout)
+                else:
+                    raise RuntimeError("Fast Mode needs a Silently Cloud access code or SONIOX_API_KEY.")
+            except Exception as e:
+                self.error = _friendly_stt_error(e)
+                print(f"  (fast recognizer failed: {self.error})", flush=True)
+                if not self.result.done():
+                    self.result.set_result("")
+                return
+            elapsed = time.monotonic() - t0
+            text = (text or "").strip()
+            self.answer = {"text": text, "engine": "fast", "seconds": round(elapsed, 2), "final": True}
+            METER.sentences += 1
+            print(f"  [fast] {elapsed:.2f} s: {text!r}", flush=True)
+            if not self.result.done():
+                self.result.set_result(text)
+
+    def cancel(self):
+        self.ended = True
+        if self.task:
+            self.task.cancel()
+        if not self.result.done():
+            self.result.set_result("")
+
+    async def text(self, timeout=60.0):
+        try:
+            return await asyncio.wait_for(asyncio.shield(self.result), timeout)
+        except Exception as e:
+            if not self.error:
+                self.error = _friendly_stt_error(e)
+            print(f"  (fast recognition failed: {self.error})", flush=True)
+            return ""
 
 
 class SilentASR:
     """Same interface as WhisperASR (feed / finalize / finish / cancel / text and the flags the conversation reads)."""
 
-    def __init__(self, url, min_seconds=MIN_SECONDS, memory=None, token=""):
+    def __init__(self, url, min_seconds=MIN_SECONDS, memory=None, token="", speech_style="silent", max_seconds=None):
         self.url = url
         self.token = token
         self.memory = memory          # tools/memory.py Memory, or None: notes go with the sentence, settled text to it
+        self.speech_style = speech_style or "silent"
         self.min_seconds = min_seconds
+        self.max_seconds = float(max_seconds) if max_seconds is not None else (
+            26.0 if self.speech_style == "dysphonic" else (20.0 if self.speech_style != "silent" else MAX_SECONDS)
+        )
         self.chunks = []
+        self.held = False
         self.heard_words = False      # set once there is enough audio to be a sentence (no live words here)
         self.heard_japanese = False
         self.words_since_fin = 0      # nothing is prepared ahead: there are no words until the sentence ends
@@ -306,6 +545,7 @@ class SilentASR:
         self.say_again = False        # the service's confidence says: ask again instead of translating
         self.skipped = False          # a newer sentence was sent while this one waited: not asked at all
         self.answer = {}
+        self.error = ""
         self.result = asyncio.get_running_loop().create_future()
         self.final = None             # the settled answer (a future), when the first one came before Claude's check
         self.task = None
@@ -317,6 +557,9 @@ class SilentASR:
         self.partial_mark = None      # the last sound the last update heard: nothing new, no update
         self.partial_busy = False     # one at a time; a timer tick during one just passes
         self.ended = False
+
+    def _is_noise(self, text: str) -> bool:
+        return noise(text) if self.speech_style == "silent" else False
 
     def feed(self, pcm):
         self.chunks.append(pcm)
@@ -338,7 +581,7 @@ class SilentASR:
                 or (self.spec and not self.spec["task"].done())):
             return
         pcm = np.frombuffer(b"".join(self.chunks), np.int16)[:keep]
-        if len(pcm) < self.min_seconds * RATE or len(pcm) > MAX_SECONDS * RATE or contrast(pcm) < MIN_CONTRAST:
+        if len(pcm) < self.min_seconds * RATE or len(pcm) > self.max_seconds * RATE or contrast(pcm) < MIN_CONTRAST:
             self.spec_skip = mark
             return
         self.spec = {"mark": mark, "task": _spec_pool.submit(recognize, self.url, pcm, 60, None, None, {"speculate": True}, self.token)}
@@ -361,7 +604,7 @@ class SilentASR:
                     self.show_partials = False
                     print("  (silent: the service doesn't do partials; off)", flush=True)
                 elif not ans.get("busy") and not self.ended:
-                    self.partial = ("" if noise(ans["text"]) else ans["text"]) or self.partial  # (nothing agreed: keep)
+                    self.partial = ("" if self._is_noise(ans["text"]) else ans["text"]) or self.partial  # (nothing agreed: keep)
             except Exception as e:
                 print(f"  (silent partial failed: {e or type(e).__name__})", flush=True)
             finally:
@@ -376,7 +619,7 @@ class SilentASR:
         if getattr(self, "held", False):
             bad = not HELD_MIN_SECONDS * RATE <= len(pcm) <= HELD_MAX_SECONDS * RATE
         else:
-            bad = len(pcm) < self.min_seconds * RATE or len(pcm) > MAX_SECONDS * RATE or c < MIN_CONTRAST
+            bad = len(pcm) < self.min_seconds * RATE or len(pcm) > self.max_seconds * RATE or c < MIN_CONTRAST
         if bad:
             print(f"  [silent] not sent: {len(pcm) / RATE:.1f} s, contrast {c:.1f} dB (not a sentence)", flush=True)
             self.result.set_result("")
@@ -405,9 +648,10 @@ class SilentASR:
         return recognize(self.url, pcm, 180, line, notes, token=self.token)
 
     async def _ask(self, pcm, n, spec=None):
-        if _order["lock"] is None:
-            _order["lock"] = asyncio.Lock()
         loop = asyncio.get_running_loop()
+        if _order["lock"] is None or _order.get("loop") is not loop:
+            _order["lock"] = asyncio.Lock()
+            _order["loop"] = loop
         first, final = loop.create_future(), loop.create_future()
 
         def line(ans):  # (in the request's thread)
@@ -438,7 +682,8 @@ class SilentASR:
                 await call
                 raise RuntimeError("no answer")
             except Exception as e:
-                print(f"  (silent recognizer failed: {e})", flush=True)
+                self.error = _friendly_stt_error(e)
+                print(f"  (silent recognizer failed: {self.error})", flush=True)
                 if not self.result.done():
                     self.result.set_result("")
                 return
@@ -447,7 +692,7 @@ class SilentASR:
         def remember(a):  # the settled sentence, unless it's "say again?" or filler (the note-taker keeps it in RAM)
             if self.memory and a:
                 self.memory.used(a.get("memory") or [])
-                if not a.get("say_again") and not noise(a.get("text", "")):
+                if not a.get("say_again") and not self._is_noise(a.get("text", "")):
                     self.memory.heard(a.get("text", ""))
         if ans.get("final"):
             remember(ans)
@@ -466,7 +711,7 @@ class SilentASR:
         self.answer = ans
         METER.sentences += 1
         text = ans.get("text", "")
-        filler = noise(text)
+        filler = self._is_noise(text)
         self.say_again = bool(ans.get("say_again")) and not filler
         print(f"  [silent] {time.monotonic() - t0:.1f} s (service {ans.get('seconds')} s): {text!r}"
               f"  risk {ans.get('risk')}{'  -> say again' if self.say_again else ''}"

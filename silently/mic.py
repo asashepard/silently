@@ -23,6 +23,7 @@ import time
 import numpy as np
 import sounddevice as sd
 
+from silently import config
 from silently.board import Board, RATE, levels
 
 VIRTUAL_CABLE_KEYWORDS = (
@@ -40,32 +41,83 @@ def is_virtual_cable(name: str) -> bool:
     return any(k in low for k in VIRTUAL_CABLE_KEYWORDS)
 
 
+def _virtual_flags(name: str) -> tuple[bool, bool, bool]:
+    low = name.lower()
+    is_blackhole = "blackhole" in low
+    is_vbcable = "cable input" in low or "vb-audio" in low
+    is_virtual = is_blackhole or is_vbcable or any(k in low for k in VIRTUAL_CABLE_KEYWORDS)
+    return is_virtual, is_blackhole, is_vbcable
+
+
 def list_output_devices() -> list[dict]:
-    """Return output-capable audio devices with host API names and virtual-cable flag."""
+    """Return output-capable audio devices with host API names and virtual-cable flags."""
     hostapis = sd.query_hostapis()
     out = []
     for idx, dev in enumerate(sd.query_devices()):
         if dev["max_output_channels"] <= 0:
             continue
         api_name = hostapis[dev["hostapi"]]["name"] if dev["hostapi"] < len(hostapis) else ""
+        clean_name = " ".join(str(dev["name"]).split())
+        is_virtual, is_blackhole, is_vbcable = _virtual_flags(clean_name)
         out.append({
             "index": idx,
-            "name": " ".join(str(dev["name"]).split()),
+            "name": clean_name,
             "hostapi": api_name,
             "channels": int(dev["max_output_channels"]),
             "samplerate": int(round(dev["default_samplerate"] or 48000)),
-            "virtual": is_virtual_cable(dev["name"]),
+            "virtual": is_virtual,
+            "is_virtual": is_virtual,
+            "is_blackhole": is_blackhole,
+            "is_vbcable": is_vbcable,
         })
     return out
 
 
 def _hostapi_rank(hostapi: str) -> int:
     low = hostapi.lower()
-    if "core audio" in low or "wasapi" in low:
-        return 0
-    if "directsound" in low or "wdm-ks" in low:
+    if sys.platform == "win32":
+        if "wasapi" in low:
+            return 0
+        if "directsound" in low or "wdm-ks" in low:
+            return 1
+        if "mme" in low:
+            return 2
+        return 3
+    if sys.platform == "darwin":
+        if "core audio" in low:
+            return 0
         return 1
-    return 2
+    if "pipewire" in low or "pulse" in low:
+        return 0
+    if "alsa" in low:
+        return 1
+    if "jack" in low:
+        return 2
+    return 3
+
+
+def list_clean_output_devices() -> list[dict]:
+    """Return deduplicated output devices across PortAudio host APIs, preferring native APIs."""
+    devices = list_output_devices()
+    devices.sort(key=lambda d: (_hostapi_rank(d["hostapi"]), -len(d["name"]), d["index"]))
+    kept: list[dict] = []
+    seen_norms: list[str] = []
+    for dev in devices:
+        norm = " ".join(dev["name"].lower().split())
+        is_dup = False
+        for existing in seen_norms:
+            if norm == existing:
+                is_dup = True
+                break
+            # Windows MME truncates device names at 31 chars; drop truncated duplicates of WASAPI entries.
+            if len(norm) >= 20 and existing.startswith(norm):
+                is_dup = True
+                break
+        if is_dup:
+            continue
+        seen_norms.append(norm)
+        kept.append(dev)
+    return kept
 
 
 def find_virtual_cable() -> dict | None:
@@ -212,15 +264,19 @@ class MicBridge:
     def __init__(
         self,
         device: dict,
-        hw_gain: int = 40,
+        hw_gain: int | None = None,
         gain_db: float = 0.0,
         hp_hz: float = 80.0,
         link: str = "ble",
         port: str | None = None,
         fake: bool = False,
         disable_imu: bool = True,
+        ble_name: str = "",
+        ble_address: str = "",
     ):
         self.device = device
+        if hw_gain is None:
+            hw_gain = config.load().get("hw_gain", 40)
         self.hw_gain = max(0, min(80, int(hw_gain)))
         self.gain_lin = float(10.0 ** (gain_db / 20.0))
         self.hp = _OnePoleHPF(hp_hz, RATE)
@@ -231,6 +287,8 @@ class MicBridge:
         self.port = port
         self.fake = fake
         self.disable_imu = disable_imu
+        self.ble_name = (ble_name or "").strip()
+        self.ble_address = (ble_address or "").strip()
 
         self.board: Board | None = None
         self.stream: sd.OutputStream | None = None
@@ -269,7 +327,13 @@ class MicBridge:
 
     def start(self):
         try:
-            self.board = Board(port=self.port, fake=self.fake, link=self.link)
+            self.board = Board(
+                port=self.port,
+                fake=self.fake,
+                link=self.link,
+                name=self.ble_name,
+                address=self.ble_address,
+            )
             self.board.wait_for_audio()
             self.board.send(f"g{self.hw_gain}")
             if self.disable_imu:
@@ -335,6 +399,35 @@ class MicBridge:
         except Exception as e:
             self.error = str(e)
 
+    def set_hw_gain(self, gain: int) -> int:
+        g = max(0, min(80, int(gain)))
+        self.hw_gain = g
+        if self.board is not None:
+            self.board.send(f"g{g}")
+        return g
+
+    def reboot_band(self) -> bool:
+        if self.board is None:
+            return False
+        return bool(self.board.reboot())
+
+    def telemetry(self) -> dict:
+        return self.board.telemetry() if self.board is not None else {}
+
+    def status(self) -> dict:
+        return {
+            "running": bool(self._thread is not None and self._thread.is_alive() and not self._stop.is_set()),
+            "device": self.device,
+            "hw_gain": self.hw_gain,
+            "rms_dbfs": round(float(self.rms_dbfs), 1),
+            "peak_dbfs": round(float(self.peak_dbfs), 1),
+            "underruns": self.underruns,
+            "dropped_overflow": self.dropped_overflow,
+            "missing": self.board.missing if self.board is not None else 0,
+            "error": self.error,
+            "band": self.board.telemetry() if self.board is not None else {},
+        }
+
     def stop(self):
         self._stop.set()
         if self._thread is not None:
@@ -362,7 +455,7 @@ class MicBridge:
 
 
 def _print_devices():
-    devs = list_output_devices()
+    devs = list_clean_output_devices()
     print("Available audio output devices:\n")
     found_cable = False
     for d in devs:
@@ -383,11 +476,13 @@ def main(argv: list[str] | None = None):
     ap.add_argument("--list", action="store_true", help="list audio output devices and exit")
     ap.add_argument("--device", default="", help="output device name or index (default: auto-detect virtual cable)")
     ap.add_argument("--monitor", action="store_true", help="play through default speakers/headphones to test")
-    ap.add_argument("--hw-gain", type=int, default=40, help="board PDM gain 0..80 in 0.5 dB steps (40 = 0 dB, default 40)")
+    ap.add_argument("--hw-gain", type=int, default=None, help="board PDM gain 0..80 in 0.5 dB steps (default: config hw_gain or 40)")
     ap.add_argument("--gain-db", type=float, default=0.0, help="extra digital gain in dB (default 0.0)")
     ap.add_argument("--hp", type=float, default=80.0, help="high-pass filter cutoff in Hz to cut thumps (0 to disable, default 80)")
     ap.add_argument("--link", choices=("ble", "usb", "auto"), default="ble", help="board connection type (default: ble)")
     ap.add_argument("--port", default=None, help="explicit serial port (e.g. COM14)")
+    ap.add_argument("--ble-name", default="", help="Bluetooth device name override (default: silently)")
+    ap.add_argument("--ble-address", default="", help="Bluetooth MAC/UUID address of a specific band")
     ap.add_argument("--fake", action="store_true", help="use simulated band for testing")
     a = ap.parse_args(argv)
 
@@ -400,6 +495,10 @@ def main(argv: list[str] | None = None):
     except RuntimeError as e:
         sys.exit(str(e))
 
+    cfg = config.load()
+    hw_gain = a.hw_gain if a.hw_gain is not None else int(cfg.get("hw_gain", 40))
+    ble_address = a.ble_address or str(cfg.get("ble_address", "") or "")
+
     print(f"Silently Mic Bridge -> [{dev['index']}] {dev['name']} ({dev['samplerate']} Hz)", flush=True)
     if dev["virtual"]:
         if "blackhole" in dev["name"].lower():
@@ -410,12 +509,14 @@ def main(argv: list[str] | None = None):
 
     bridge = MicBridge(
         device=dev,
-        hw_gain=a.hw_gain,
+        hw_gain=hw_gain,
         gain_db=a.gain_db,
         hp_hz=a.hp,
         link=a.link,
         port=a.port,
         fake=a.fake,
+        ble_name=a.ble_name,
+        ble_address=ble_address,
     )
     try:
         bridge.start()

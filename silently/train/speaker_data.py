@@ -1,15 +1,17 @@
-"""Pack one enrolled speaker's recordings (label <name>-open) into data/runs/lab/data-<name>.npz.
+"""Pack one enrolled speaker's recordings into data/runs/lab/data-<name>.npz.
 
     python -m silently.train.speaker_data <speaker>
 
 Saved strictly as flat numeric + Unicode arrays (zero Python object arrays, zero pickle)
 so both local training and Silently Cloud can load datasets safely with allow_pickle=False.
 
-Splits by sentence hash:
-  dev   h < 5        picks recipes and epochs (~50 sentences)
-  test  5 <= h < 10  sealed test set (~54 sentences)
-  train h >= 10      training set (~900 sentences)
-Other takes (<name>-voice, -whisper, -practice, -extra) are stored with split "other".
+Splits by sentence hash across all speaker recording packs
+(<name>-open, -extra, -wild, -code, -custom):
+  dev   h < 5        picks recipes and epochs (~5%)
+  test  5 <= h < 10  sealed test set (~5%)
+  train h >= 10      training set (~90%)
+Diagnostic takes (<name>-voice, -whisper, -shape, -practice) are stored with split "other"
+unless explicitly requested.
 """
 
 import csv
@@ -22,9 +24,23 @@ from silently.paths import RUNS_DIR, TAKES_DIR
 from silently.train.prep import bucket, read
 
 
+TRAIN_SUFFIXES = ("open", "extra", "wild", "code", "custom")
+DIAGNOSTIC_SUFFIXES = ("voice", "whisper", "shape", "practice")
+
+
 def role(text: str) -> str:
     h = bucket(text)
     return "dev" if h < 5 else "test" if h < 10 else "train"
+
+
+def split_for_label(name: str, label: str, prompt: str, include_diagnostic: bool = False) -> str:
+    """Return 'train'/'dev'/'test' for training recording packs, else 'other' for diagnostic takes."""
+    train_labels = {f"{name}-{s}" for s in TRAIN_SUFFIXES}
+    if label in train_labels:
+        return role(prompt)
+    if include_diagnostic and label in {f"{name}-{s}" for s in DIAGNOSTIC_SUFFIXES}:
+        return role(prompt)
+    return "other"
 
 
 def load_dataset(source, allow_legacy_pickle: bool = False) -> dict:
@@ -99,7 +115,7 @@ def save_dataset(path: str, audio_list: list[np.ndarray], text_list: list[str], 
     )
 
 
-def main(name: str):
+def main(name: str, include_diagnostic: bool = False):
     manifest = os.path.join(TAKES_DIR, "manifest.tsv")
     if not os.path.exists(manifest):
         raise FileNotFoundError(
@@ -113,14 +129,17 @@ def main(name: str):
         ]
     if not rows:
         raise RuntimeError(f"No enrollment takes found for speaker '{name}' in {manifest}.")
-    n_open = sum(1 for r in rows if r["label"] == f"{name}-open")
-    if n_open == 0:
-        raise ValueError("Record silent sentences in Voice Setup before training your model.")
+    train_labels = {f"{name}-{s}" for s in TRAIN_SUFFIXES}
+    if include_diagnostic:
+        train_labels |= {f"{name}-{s}" for s in DIAGNOSTIC_SUFFIXES}
+    n_trainable = sum(1 for r in rows if r["label"] in train_labels)
+    if n_trainable == 0:
+        raise ValueError("Record sentences in Voice Setup before training your model.")
     out = {k: [] for k in ("audio", "imu", "imu_rate", "text", "label", "split", "file")}
     for r in rows:
         a, sr = read(os.path.join(TAKES_DIR, r["file"]))
         assert sr == 16000
-        split = role(r["prompt"]) if r["label"] == f"{name}-open" else "other"
+        split = split_for_label(name, r["label"], r["prompt"], include_diagnostic=include_diagnostic)
         for k, v in (
             ("audio", a),
             ("imu", np.zeros((0, 3), np.int16)),

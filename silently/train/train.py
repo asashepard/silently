@@ -105,20 +105,32 @@ def wer(refs, hyps):
     return jiwer.wer([" ".join(norm_words(r)) or "x" for r in refs], [" ".join(norm_words(h)) or "x" for h in hyps])
 
 
+_LOUD_TRIM_SOS = None
+
+
 def loud_trim(x, keep_clicks=True):
-    """silent_train.trimmed: cut to the loud frames (+-0.2 s) and level to -26 dBFS RMS. With keep_clicks=False the
-    loudness is judged after a 300 Hz-3 kHz band-pass, and clicks (short broadband ticks) are cut from the ends first."""
+    """silent_train.trimmed: high-pass at 80 Hz to remove breath puffs and throat thumps, cut to the loud frames
+    (+-0.2 s), and level to -26 dBFS RMS. With keep_clicks=False, clicks (short broadband ticks) are cut from the
+    ends first."""
+    global _LOUD_TRIM_SOS
+    from scipy.signal import butter, sosfilt
+
     x = x.astype(np.float32) - x.mean()
+    if len(x) > 0:
+        if _LOUD_TRIM_SOS is None:
+            _LOUD_TRIM_SOS = butter(2, 80, "highpass", fs=RATE, output="sos")
+        x = sosfilt(_LOUD_TRIM_SOS, x).astype(np.float32)
     hop = 320
     y = x
     if not keep_clicks:
         x = declick_ends(x)
         y = x
     frames = y[:len(y) // hop * hop].reshape(-1, hop)
-    db = 10 * np.log10((frames ** 2).mean(axis=1) + 1)
-    loud = np.flatnonzero(db > np.percentile(db, 10) + 6)
-    if len(loud) >= 3:
-        x = x[max(0, (loud[0] - 10) * hop):(loud[-1] + 11) * hop]
+    if len(frames) > 0:
+        db = 10 * np.log10((frames ** 2).mean(axis=1) + 1)
+        loud = np.flatnonzero(db > np.percentile(db, 10) + 6)
+        if len(loud) >= 3:
+            x = x[max(0, (loud[0] - 10) * hop):(loud[-1] + 11) * hop]
     rms = np.sqrt((x ** 2).mean()) + 1e-6
     return (x / rms * 0.05).astype(np.float32)
 

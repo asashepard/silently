@@ -22,7 +22,71 @@ DEFAULTS = {
     "typer_plain": False,
     "pill_enabled": True,
     "ptt_hotkey": "ralt",       # "ralt" | "ctrl_space" | "off"
+    "recognition_engine": "auto",   # "auto" | "fast" | "personal"
+    "speech_style": "whisper",      # "whisper" | "dysphonic" | "silent" | "custom"
+    "hw_gain": 40,                  # board PDM gain 0..80 (40 = 0 dB)
+    "ble_address": "",              # paired band BLE MAC / UUID address
+    "band_id": "",                  # hardware chip ID from status (id=...)
 }
+
+SPEECH_STYLES = {
+    "whisper": {
+        "label": "Quiet whisper",
+        "description": "Natural soft whisper — balanced sensitivity and responsive pause detection.",
+        "hw_gain": 40,
+        "end_pause": 0.7,
+        "max_talk": 12.0,
+        "detector_mode": "auto",
+        "mic_boost": 0.0,
+    },
+    "dysphonic": {
+        "label": "Soft or hoarse voice (dysphonia)",
+        "description": "Weak, breathy, or strained voice. Higher microphone gain and more patient pause detection.",
+        "hw_gain": 52,
+        "end_pause": 1.0,
+        "max_talk": 16.0,
+        "detector_mode": "sensitive",
+        "mic_boost": 6.0,
+    },
+    "silent": {
+        "label": "Near-silent mouthing",
+        "description": "Minimal airflow behind closed lips. Highest sensitivity; pairs best with a personal trained model.",
+        "hw_gain": 60,
+        "end_pause": 0.85,
+        "max_talk": 14.0,
+        "detector_mode": "sensitive",
+        "mic_boost": 9.0,
+    },
+    "custom": {
+        "label": "Custom settings",
+        "description": "Keep your own manually tuned gain and timing settings.",
+        "hw_gain": 40,
+        "end_pause": 0.75,
+        "max_talk": 12.0,
+        "detector_mode": "auto",
+        "mic_boost": 0.0,
+    },
+}
+
+
+def speech_style_defaults(style: str) -> dict:
+    """Return recommended acoustic and detector defaults for a speech style."""
+    key_name = (style or "whisper").strip().lower()
+    return dict(SPEECH_STYLES.get(key_name, SPEECH_STYLES["whisper"]))
+
+
+def has_fast_stt(cfg: dict | None = None) -> tuple[bool, str]:
+    """Return (available, source_or_reason) for Fast Mode (Soniox) speech recognition."""
+    c = cfg if cfg is not None else load()
+    if c.get("mode") == "cloud" and c.get("cloud_url") and c.get("cloud_token"):
+        return True, "cloud"
+    try:
+        from silently.keys import key
+        if key("SONIOX_API_KEY", required=False):
+            return True, "soniox_key"
+    except Exception:
+        pass
+    return False, "Fast mode needs a Silently Cloud access code or SONIOX_API_KEY in .env."
 
 
 def load() -> dict:

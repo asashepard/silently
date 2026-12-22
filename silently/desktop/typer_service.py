@@ -234,6 +234,11 @@ class DesktopBridge:
         self._last_text_at = 0.0
         self._last_text_id = None
         self._last_error = ""
+        self._band: dict = {}
+        init_eng = str(cfg.get("recognition_engine") or "personal").strip().lower()
+        self._engine: str = init_eng if init_eng in ("fast", "personal") else "personal"
+        init_style = str(cfg.get("speech_style") or "whisper").strip().lower()
+        self._speech_style: str = init_style if init_style in ("whisper", "dysphonic", "silent", "custom") else "whisper"
         self._accessibility_ok = _typer.check_accessibility()
         self._last_level_notify = 0.0
         self._auto_started_conn = False
@@ -280,6 +285,10 @@ class DesktopBridge:
     def _is_connected(self) -> bool:
         with self._lock:
             return self._connected and self._ws is not None
+
+    @property
+    def connected(self) -> bool:
+        return self._is_connected()
 
     def _set_holding(self, down: bool) -> None:
         with self._lock:
@@ -331,6 +340,9 @@ class DesktopBridge:
                 "ptt_hotkey": self._ptt_hotkey,
                 "accessibility_ok": self._accessibility_ok,
                 "last_error": self._last_error,
+                "band": dict(self._band),
+                "engine": self._engine,
+                "speech_style": self._speech_style,
             }
 
     def _notify(self) -> None:
@@ -352,6 +364,13 @@ class DesktopBridge:
             hk = str(cfg.get("ptt_hotkey", "ralt") or "ralt")
             if hk in VALID_HOTKEYS:
                 self._ptt_hotkey = hk
+            if not self._connected:
+                eng = str(cfg.get("recognition_engine") or "").strip().lower()
+                if eng in ("fast", "personal"):
+                    self._engine = eng
+                style = str(cfg.get("speech_style") or "").strip().lower()
+                if style in ("whisper", "dysphonic", "silent", "custom"):
+                    self._speech_style = style
         self._notify()
         return self.status()
 
@@ -462,9 +481,11 @@ class DesktopBridge:
             self._speaking = False
             self._reading = False
             self._level = 0.0
+            self._band = {}
         self._notify()
 
-    def _send_ws(self, payload: dict) -> bool:
+    def send_ws(self, payload: dict) -> bool:
+        """Thread-safely dispatch a JSON command to the active local live WebSocket server."""
         with self._lock:
             loop = self._loop
             ws = self._ws
@@ -476,6 +497,9 @@ class DesktopBridge:
             return True
         except Exception:
             return False
+
+    def _send_ws(self, payload: dict) -> bool:
+        return self.send_ws(payload)
 
     def _run_hotkey_thread(self) -> None:
         while not self._stop_event.is_set():
@@ -550,6 +574,7 @@ class DesktopBridge:
                     self._speaking = False
                     self._reading = False
                     self._level = 0.0
+                    self._band = {}
                 if was_connected:
                     self._notify()
 
@@ -557,8 +582,50 @@ class DesktopBridge:
                 break
             await asyncio.sleep(1.0)
 
+    def _update_mode_fields_locked(self, ev: dict) -> bool:
+        changed = False
+        settings = ev.get("settings") if isinstance(ev.get("settings"), dict) else {}
+        eng = ev.get("engine") or settings.get("engine")
+        if isinstance(eng, str):
+            eng_clean = eng.strip().lower()
+            if eng_clean in ("fast", "personal") and eng_clean != self._engine:
+                self._engine = eng_clean
+                changed = True
+        style = ev.get("speech_style") or settings.get("speech_style")
+        if isinstance(style, str):
+            style_clean = style.strip().lower()
+            if style_clean in ("whisper", "dysphonic", "silent", "custom") and style_clean != self._speech_style:
+                self._speech_style = style_clean
+                changed = True
+        return changed
+
     async def _handle_event(self, ev: dict, ws) -> None:
         kind = ev.get("type")
+        if kind == "band":
+            band_data = {k: v for k, v in ev.items() if k != "type"}
+            with self._lock:
+                self._band = band_data
+            self._notify()
+            return
+
+        if kind == "settings":
+            with self._lock:
+                self._update_mode_fields_locked(ev)
+                settings = ev.get("settings") if isinstance(ev.get("settings"), dict) else {}
+                if "handsfree" in settings:
+                    hf = bool(settings["handsfree"])
+                    self._handsfree = hf
+                    self._paused = not hf
+            self._notify()
+            return
+
+        if kind == "cost":
+            with self._lock:
+                changed = self._update_mode_fields_locked(ev)
+            if changed:
+                self._notify()
+            return
+
         if kind == "hello":
             should_autostart = False
             autostart_hf = True
@@ -571,6 +638,7 @@ class DesktopBridge:
                 self._reading = False
                 self._holding = False
                 self._level = 0.0
+                self._update_mode_fields_locked(ev)
                 if not self._running and not self._paused and not self._auto_started_conn:
                     self._auto_started_conn = True
                     should_autostart = True
@@ -590,6 +658,7 @@ class DesktopBridge:
                 self._speaking = False
                 self._reading = False
                 self._last_error = ""
+                self._update_mode_fields_locked(ev)
             self._notify()
             return
 
@@ -623,6 +692,7 @@ class DesktopBridge:
                 self._reading = False
                 self._holding = False
                 self._level = 0.0
+                self._band = {}
             self._notify()
             return
 

@@ -103,9 +103,14 @@ CLICK_DB_NO_IMU = 10.0  # audio alone needs a louder click (no motion data, e.g.
 CLICK_GAP = (0.10, 0.30)
 CLICK_CONTEXT = 40  # 5 ms frames before a click it's compared against (200 ms)
 
+HANDLING_MG_VOICE = 80.0  # fast/voice mode: relaxed motion threshold so voiced throat vibrations don't cancel speech
+FAST_MIN_TALK = 0.28      # fast mode: snappier minimum utterance length
+FAST_MIN_ACTIVE = 0.18    # fast mode: snappier minimum active speech duration
+
 _freqs = np.fft.rfftfreq(WIN, 1 / RATE)
 _HI = (_freqs >= 1000) & (_freqs < 7000)
 _LO = (_freqs >= 80) & (_freqs < 400)
+_LO_BROAD = (_freqs >= 80) & (_freqs < 1000)
 _window = np.hanning(WIN)
 _pfreqs = np.fft.rfftfreq(2 * PITCH_WIN, 1 / RATE)
 _PITCH_BAND = ((_pfreqs >= 70) & (_pfreqs < 1000)).astype(np.float32)
@@ -199,13 +204,37 @@ class ClickFinder:
 
 
 class TalkDetector:
-    def __init__(self, end_pause=END_PAUSE, clicks=True, silent=False):
-        # silent: throat silent speech (mouth closed). It has no voice to tell apart, but its low band and pitch
-        # look like one (the whisper rules dropped it as "a voice"), so those rules are off and only 1-7 kHz
-        # above the quiet level counts. Teeth clicks are off too: the sentence ends on a pause.
-        self.silent = silent
+    def __init__(self, end_pause=END_PAUSE, clicks=True, silent=None, mode: str = "silent", max_talk: float = MAX_TALK):
+        # mode:
+        #   "silent": throat silent speech (mouth closed) — voiced/pitch rules off, loudness kill switches on.
+        #             (Backwards compat: explicit silent=False with mode="silent" keeps legacy whisper + voice-cancel.)
+        #   "fast":   broadband whisper/voice speech (80-7000 Hz) — loudness & voice kill switches off, snappier onset.
+        #   "voice":  broadband whisper/dysphonic/custom speech (80-7000 Hz) — loudness & voice kill switches off,
+        #             respects caller's end_pause and max_talk (e.g. up to 24 s).
+        self.mode = mode if mode in ("silent", "fast", "voice") else "silent"
+        if self.mode in ("fast", "voice"):
+            self.silent = False
+            self._no_voice_cancel = True
+            self._broadband = True
+            self._use_loud_kills = False
+            self.handling_mg = HANDLING_MG_VOICE
+            self.min_talk = FAST_MIN_TALK if self.mode == "fast" else MIN_TALK
+            self.min_active = FAST_MIN_ACTIVE if self.mode == "fast" else MIN_ACTIVE
+            self._check_min_active = True
+            self.clicks = None
+        else:
+            # mode == "silent": default silent=True if omitted; explicit silent=False keeps legacy whisper mode
+            self.silent = True if silent is None else bool(silent)
+            self._no_voice_cancel = self.silent
+            self._broadband = False
+            self._use_loud_kills = self.silent
+            self.handling_mg = HANDLING_MG
+            self.min_talk = MIN_TALK
+            self.min_active = MIN_ACTIVE
+            self._check_min_active = self.silent
+            self.clicks = ClickFinder() if clicks and not self.silent else None
         self.end_pause = end_pause
-        self.clicks = ClickFinder() if clicks and not silent else None
+        self.max_talk = float(max_talk)
         self.buf = np.zeros(0, np.float32)
         self.frame = 0                # 10 ms frames processed
         self.smooth = collections.deque(maxlen=10)     # last 100 ms of (hi, lo) energy
@@ -226,11 +255,11 @@ class TalkDetector:
         self.pitch_run = 0            # consecutive pitched frames
         self.voice_frames = 0         # frames so far with your own voice (talking aloud, not whispering)
         self.pitch_log = collections.deque(maxlen=3000)  # (frame, pitched) of active frames, last 30 s or more
-        self.loud_frames = 0          # silent mode: frames in this sentence louder than silent speech
+        self.loud_frames = 0          # frames in this sentence flagged as physical handling
         self.active_frames = 0        # frames in this sentence START_DB above quiet
         self.active_levels = []       # silent mode: their 1-7 kHz levels, dB
         self.loud_recent = collections.deque(maxlen=int(LOUD_WINDOW * RATE / HOP))  # silent mode: loud, not handling
-        self.last_above = 0.0         # latest whisper-band level above quiet, dB (for a meter)
+        self.last_above = 0.0         # latest speech-band level above quiet, dB (for a meter)
         self.last_voiced = False
 
     def seconds_since_activity(self):
@@ -262,8 +291,10 @@ class TalkDetector:
         return (sum(mg > VOICE_MG for mg in v) / len(v) if v else 0.0), len(v)
 
     def handling(self, index):
-        """Silent mode: the band is being moved (handled, adjusted) around audio index: the median motion of the
-        windows in the last 0.5 s (or the latest one within 1 s, when the readings lag) is above HANDLING_MG."""
+        """The band is being moved (handled, adjusted) around audio index: the median motion of the
+        windows in the last 0.5 s (or the latest one within 1 s, when the readings lag) is above self.handling_mg."""
+        if self.handling_mg is None:
+            return True
         recent, last = [], None
         for at, mg in reversed(self.vibration):
             if at > index:
@@ -274,7 +305,7 @@ class TalkDetector:
             if at >= index - RATE // 2:
                 recent.append(mg)
         v = float(np.median(recent)) if recent else last
-        return v is not None and v > HANDLING_MG
+        return v is not None and v > self.handling_mg
 
     def _imu_voiced(self, index):
         """A clear voice right now: two motion windows in a row well above VOICE_MG (a tap is a single jolt)."""
@@ -308,7 +339,8 @@ class TalkDetector:
             self.smooth.clear()
             return []
         spec = np.abs(np.fft.rfft(x * _window)) ** 2
-        self.smooth.append((spec[_HI].sum(), spec[_LO].sum()))
+        lo_mask = _LO_BROAD if self._broadband else _LO
+        self.smooth.append((spec[_HI].sum(), spec[lo_mask].sum()))
         # Decisions use the last 100 ms: single frames wobble ~2 dB even in silence.
         hi = 10 * np.log10(np.mean([h for h, _ in self.smooth]) + 1)
         lo = 10 * np.log10(np.mean([l for _, l in self.smooth]) + 1)
@@ -316,15 +348,22 @@ class TalkDetector:
         self.frame += 1
         if self.floor is None:
             self.floor, self.lo_floor = hi, lo
-        above = hi - self.floor
+        hi_above = hi - self.floor
+        lo_above = lo - self.lo_floor
+        above = max(hi_above, lo_above) if self._broadband else hi_above
         self.pitch_buf = np.concatenate([self.pitch_buf[HOP:], x[WIN - HOP:]])
-        pitched = False if self.silent else (lo > self.lo_floor + PITCH_LO_DB
-                                             and periodicity(pitch_power(self.pitch_buf)) > PITCH_R)
+        pitched = False if self._no_voice_cancel else (lo > self.lo_floor + PITCH_LO_DB
+                                                       and periodicity(pitch_power(self.pitch_buf)) > PITCH_R)
         self.pitch_run = self.pitch_run + 1 if pitched else 0
-        voiced = not self.silent and (self.pitch_run >= PITCH_RUN or (lo - hi > VOICED_DB and lo > self.lo_floor + 6)
-                                      or self._imu_voiced(f * HOP))
-        loud = self.silent and (above > LOUD_DB or lo - self.lo_floor > LOUD_DB)
-        handled = loud and (HANDLING_MG is None or self.handling(f * HOP))  # moving the band, not just loud speech
+        voiced = not self._no_voice_cancel and (self.pitch_run >= PITCH_RUN
+                                                or (lo - hi > VOICED_DB and lo > self.lo_floor + 6)
+                                                or self._imu_voiced(f * HOP))
+        if self._use_loud_kills:
+            loud = (hi_above > LOUD_DB or lo_above > LOUD_DB)
+            handled = loud and self.handling(f * HOP)  # moving the band, not just loud speech
+        else:
+            loud = False
+            handled = self._broadband and above > START_DB and self.handling(f * HOP)
         if handled:
             self.hold_off = max(self.hold_off, f + int(LOUD_HOLD * RATE / HOP))
         whisper = above > START_DB and not voiced and not pitched and not handled
@@ -353,23 +392,25 @@ class TalkDetector:
                 self.talking = False
                 self.hold_off = f + int(0.5 * RATE / HOP)
                 return [("cancel", f * HOP)]
-            if self.silent and (f * HOP - self.started) / RATE > MAX_TALK:
+            if (self._use_loud_kills or self._broadband) and (f * HOP - self.started) / RATE > self.max_talk:
+                if self._broadband:
+                    return self._end(f, "pause")
                 self.talking = False
                 self.hold_off = f + int(LOUD_HOLD * RATE / HOP)
                 return [("cancel", f * HOP, "long")]
             self.loud_frames += handled
-            self.active_frames += above > START_DB and not loud
+            self.active_frames += above > START_DB and not loud and not handled
             if above > START_DB:
                 self.active_levels.append(float(hi))
             self.loud_recent.append(loud and not handled)
-            if self.loud_frames * HOP / RATE >= LOUD_SECONDS or sum(self.loud_recent) * HOP / RATE >= LOUD_DENSE:
+            if self.loud_frames * HOP / RATE >= LOUD_SECONDS or (self._use_loud_kills and sum(self.loud_recent) * HOP / RATE >= LOUD_DENSE):
                 self.talking = False
                 self.hold_off = max(self.hold_off, f + int(LOUD_HOLD * RATE / HOP))  # (the quiet level can learn)
                 return [("cancel", f * HOP, "loud")]
             if above > KEEP_DB and not voiced:
                 self.last_loud = f
             pause = self.end_pause
-            if self.silent and (f * HOP - self.started) / RATE > LONG_TALK:
+            if self._use_loud_kills and (f * HOP - self.started) / RATE > LONG_TALK:
                 pause = min(pause, LONG_PAUSE)
             if (f - self.last_loud) * HOP / RATE >= pause:
                 return self._end(self.last_loud + 1, "pause")
@@ -389,10 +430,31 @@ class TalkDetector:
         self.recent.clear()
         return [("start", self.started)]
 
-    def reset(self, hold=0.3):
-        """Forget the sentence in progress (the client dropped it) and don't start another for `hold` s."""
+    def reset(self, hold=0.3, reset_index=False):
+        """Forget the sentence in progress without throwing away the learned quiet floor.
+        Set reset_index=True on band reboot or stream re-anchor so sample indexes restart from 0."""
         self.talking = False
+        self.started = 0
+        self.voiced_run = 0
+        self.pitch_run = 0
+        self.loud_frames = 0
+        self.active_frames = 0
+        self.active_levels = []
+        self.loud_recent.clear()
         self.recent.clear()
+        if reset_index:
+            self.frame = 0
+            self.last_loud = 0
+            self.last_activity = 0
+            self.buf = np.zeros(0, np.float32)
+            self.smooth.clear()
+            self.imu_rows, self.imu_first, self.imu_next = None, 0, 0
+            self.vibration.clear()
+            self.pitch_log.clear()
+            if self.floors:
+                self.floors = collections.deque((0, fl) for _, fl in self.floors)
+        else:
+            self.last_loud = self.frame
         self.hold_off = self.frame + int(hold * RATE / HOP)
 
     def pitch_share(self, start, end):
@@ -403,17 +465,18 @@ class TalkDetector:
     def is_voice(self, start, end):
         """Talking aloud, not whispering, through much of [start, end): the motion sensor felt a voice, or
         many of its sounds had a pitch."""
-        if self.silent:
+        if self._no_voice_cancel:
             return False
         share, n = self.voice_share(start, end)
         return (n >= 3 and share > VOICE_SHARE) or self.pitch_share(start, end) > PITCH_SHARE
 
     def would_send(self):
-        """Silent mode: would the sentence so far be sent if it ended now? (_end's rules; demo.py's speculative decode,
-        SILENTLY_SPECULATE, isn't worth starting on a bump or on loud noise.)"""
+        """Would the sentence so far be sent if it ended now?"""
         end = (self.last_loud + 1) * HOP
-        if (end - self.started) / RATE < MIN_TALK or self.active_frames * HOP / RATE < MIN_ACTIVE:
+        if (end - self.started) / RATE < self.min_talk or (self._check_min_active and self.active_frames * HOP / RATE < self.min_active):
             return False
+        if not self._use_loud_kills:
+            return True
         base = min([fl for _, fl in self.floors] or [self.floor])
         return not (self.active_levels and np.median(self.active_levels) - base > LOUD_MEDIAN_DB)
 
@@ -421,10 +484,10 @@ class TalkDetector:
         self.talking = False
         end = end_frame * HOP
         # (the last 100 ms is left out: a double tap jolts the sensor too)
-        if (end - self.started) / RATE < MIN_TALK or (self.silent and self.active_frames * HOP / RATE < MIN_ACTIVE):
+        if (end - self.started) / RATE < self.min_talk or (self._check_min_active and self.active_frames * HOP / RATE < self.min_active):
             return [("cancel", end, "short")]
         base = min([fl for _, fl in self.floors] or [self.floor])
-        if self.silent and self.active_levels and np.median(self.active_levels) - base > LOUD_MEDIAN_DB:
+        if self._use_loud_kills and self.active_levels and np.median(self.active_levels) - base > LOUD_MEDIAN_DB:
             self.hold_off = max(self.hold_off, self.frame + int(LOUD_HOLD * RATE / HOP))
             return [("cancel", end, "loud")]
         if self.is_voice(self.started, end - RATE // 10):

@@ -2,7 +2,7 @@
 
 #define MyAppName "Silently"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0"
+  #define MyAppVersion "0.2.0"
 #endif
 #define MyAppPublisher "Sediment Labs, Inc."
 #define MyAppURL "https://silently.sh"

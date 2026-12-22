@@ -10,192 +10,563 @@
 <meta name="apple-mobile-web-app-title" content="Silently">
 <meta name="theme-color" content="#000">
 <title>Silently · Live</title>
+<script>
+(() => {
+  try {
+    const qs = new URLSearchParams(location.search);
+    const qt = qs.get("theme");
+    if (qt === "dark" || qt === "light") localStorage.setItem("silently_setup_theme", qt);
+    const saved = localStorage.getItem("silently_setup_theme");
+    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = saved ? saved === "dark" : prefersDark;
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  } catch {}
+})();
+</script>
 <style>
-  :root { --bg: #fbfaf7; --fg: #1d1d1b; --mute: #8a877f; --line: #e6e3dc; --accent: #2f6f5e; --warn: #b5562b; }
+  :root {
+    --bg: #faf9f6;
+    --surface: #f2f0ea;
+    --card: #ffffff;
+    --fg: #141412;
+    --mute: #6b6862;
+    --line: #e4e1d9;
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.1);
+    --good: #0f766e;
+    --good-soft: rgba(15, 118, 110, 0.11);
+    --warn: #b45309;
+    --warn-soft: rgba(217, 119, 6, 0.12);
+    --err: #dc2626;
+    --err-soft: rgba(220, 38, 38, 0.1);
+    --sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #161614; --fg: #eceae4; --mute: #8d8a82; --line: #2c2b28; --accent: #7cc4ad; --warn: #e39a74; }
+    :root:not([data-theme="light"]) {
+      --bg: #0c0d0f;
+      --surface: #17191e;
+      --card: #141519;
+      --fg: #f3f3ef;
+      --mute: #9c9da6;
+      --line: #272931;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --good: #2dd4bf;
+      --good-soft: rgba(45, 212, 191, 0.13);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.13);
+      --err: #f87171;
+      --err-soft: rgba(248, 113, 113, 0.13);
+    }
+  }
+  [data-theme="dark"] {
+    --bg: #0c0d0f;
+    --surface: #17191e;
+    --card: #141519;
+    --fg: #f3f3ef;
+    --mute: #9c9da6;
+    --line: #272931;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.16);
+    --good: #2dd4bf;
+    --good-soft: rgba(45, 212, 191, 0.13);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, 0.13);
+    --err: #f87171;
+    --err-soft: rgba(248, 113, 113, 0.13);
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-         display: flex; flex-direction: column; overflow: hidden; }
-  header { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;
-           padding: 18px 20px; font-size: 14px; color: var(--mute); }
-  #state { display: flex; align-items: center; gap: 10px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
-  .dot.listening { background: var(--accent); animation: pulse 1s infinite; }
-  .dot.reading { background: var(--warn); animation: pulse .6s infinite; }
-  .dot.ready { background: var(--accent); }
-  .dot.err { background: var(--warn); }
-  #state.err { color: var(--warn); font-weight: 500; }
-  #err-banner { display: none; align-items: center; justify-content: space-between; gap: 12px;
-                margin: 10px auto 0; max-width: 720px; width: calc(100% - 32px); padding: 10px 14px;
-                border-radius: 10px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
-                background: color-mix(in srgb, var(--warn) 10%, var(--bg)); color: var(--fg); font-size: 14px; }
-  #err-banner.show { display: flex; }
-  #err-close { flex: none; background: none; border: 0; color: var(--mute); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
-  #err-close:hover { color: var(--fg); }
-  @keyframes pulse { 50% { opacity: .3; } }
-  /* the voice level: top center, both modes */
-  .level { width: min(420px, 60vw); height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; }
-  .level i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 6px; transition: width .1s; }
-  body.reading .level i { animation: pulse .6s infinite; }
-  #left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  #controls { display: flex; gap: 8px; }
-  #controls button { font: inherit; font-size: 13px; color: var(--mute); background: none; border: 1px solid var(--line);
-                     border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.45 var(--sans);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* Navigation Tabs */
+  #tabs {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 16px 0;
+  }
+  #tabs a {
+    color: var(--mute);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 5px 13px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    -webkit-tap-highlight-color: transparent;
+    transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+  }
+  #tabs a:hover { color: var(--fg); }
+  #tabs a.on { color: var(--fg); border-color: var(--line); background: var(--card); }
+  #tabs a.tab-setup { color: var(--mute); border-color: var(--line); }
+  #tabs a.tab-setup:hover { color: var(--fg); border-color: var(--mute); }
+  #tabs .tab-sep { width: 1px; height: 14px; background: var(--line); margin: 0 4px; flex: none; }
+
+  /* Header Bar */
+  header {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 12px 20px 10px;
+    font-size: 13px;
+    color: var(--mute);
+  }
+  #left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  #right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  #controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  #controls button {
+    font: 500 12.5px/1 var(--sans);
+    color: var(--mute);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+  }
   #controls button:hover { color: var(--fg); border-color: var(--mute); }
-  #toggle.on, #gpu.hot { color: var(--accent); border-color: var(--accent); }
-  #gpu { font-variant-numeric: tabular-nums; }
-  #off { display: none; }  /* stage only */
-  body.stage #controls #off { display: inline-block; min-width: 44px; padding: 8px 12px; }
+  #toggle.on { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, var(--line)); background: var(--good-soft); }
+  #gpu.hot { color: var(--good); border-color: var(--good); }
   #gpu.starting { color: var(--warn); border-color: var(--warn); animation: pulse 1s infinite; }
+  #gpu.cold { color: #000; background: var(--warn); border-color: var(--warn); }
+  #gpu { font-variant-numeric: tabular-nums; }
+  #off { display: none; }
+  body.stage #controls #off { display: inline-block; min-width: 44px; padding: 8px 12px; }
+
+  /* Compact Segmented Controls (Engine & Sensitivity) */
+  .seg-mini {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px;
+    background: var(--surface);
+    gap: 1px;
+  }
+  .seg-mini button {
+    border: 0;
+    background: transparent;
+    color: var(--mute);
+    font: 500 12px/1 var(--sans);
+    padding: 5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .seg-mini button:hover { color: var(--fg); }
+  .seg-mini button.on {
+    background: var(--card);
+    color: var(--fg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  }
+
+  /* Chips: Band battery, Engine badge, Status */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--mute);
+    font: 500 12px/1 var(--sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .chip.fast {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+    background: var(--accent-soft);
+  }
+  .chip.waking {
+    color: var(--warn);
+    border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
+    background: var(--warn-soft);
+    animation: pulse 1.2s infinite;
+  }
+  .chip.ok {
+    color: var(--good);
+    border-color: color-mix(in srgb, var(--good) 35%, var(--line));
+    background: var(--good-soft);
+  }
+  .chip.low {
+    color: var(--warn);
+    border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+    background: var(--warn-soft);
+  }
+  .chip.hidden { display: none !important; }
+
+  #state { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+  .dot.listening { background: var(--good); animation: pulse 1s infinite; }
+  .dot.reading { background: var(--warn); animation: pulse .6s infinite; }
+  .dot.ready { background: var(--good); }
+  .dot.err { background: var(--err); }
+  #state.err { color: var(--err); font-weight: 500; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  /* Level bar */
+  .level-wrap {
+    flex: none;
+    padding: 0 20px;
+    display: flex;
+    justify-content: center;
+  }
+  .level {
+    width: min(460px, 100%);
+    height: 6px;
+    background: var(--line);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .level i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--good);
+    border-radius: 999px;
+    transition: width .1s;
+  }
+  body.reading .level i { animation: pulse .6s infinite; }
   body.paused .level { opacity: .35; }
-  #cost { font-variant-numeric: tabular-nums; text-align: right; }
+
+  /* Banners (Error & PDM Hardware Error) */
+  .banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 10px auto 0;
+    max-width: 740px;
+    width: calc(100% - 32px);
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--err) 40%, var(--line));
+    background: var(--err-soft);
+    color: var(--fg);
+    font-size: 13.5px;
+  }
+  .banner.show { display: flex; }
+  .banner-btn {
+    flex: none;
+    font: 600 12.5px/1 var(--sans);
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--err) 50%, var(--line));
+    background: var(--card);
+    color: var(--err);
+    cursor: pointer;
+  }
+  .banner-btn:hover { background: var(--err); color: #fff; border-color: var(--err); }
+  #err-close {
+    flex: none;
+    background: none;
+    border: 0;
+    color: var(--mute);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+  }
+  #err-close:hover { color: var(--fg); }
+
+  #cost { font-variant-numeric: tabular-nums; text-align: right; font-size: 12px; }
   #cost b { color: var(--fg); font-weight: 600; }
-  /* newest sentence large in the middle of the screen; earlier ones smaller below it, scrollable */
-  #current { flex: none; height: calc(84vh - 2 * 76px); display: flex;  /* (centered at ~42% of the screen; 76px: the header) */ align-items: center; justify-content: center;
-             padding: 0 24px; text-align: center; }
-  #past { flex: 1; overflow-y: auto; padding: 8px 24px 60px; text-align: center;
-          mask-image: linear-gradient(to bottom, transparent 0, #000 28px); }
-  .line { max-width: 1000px; margin: 0 auto; }
-  #current .line { font-size: clamp(34px, 6vw, 68px); line-height: 1.15; letter-spacing: -.015em; animation: rise .35s ease-out; }
-  #past .line { color: var(--mute); font-size: clamp(20px, 2.6vw, 30px); line-height: 1.25; margin-bottom: 18px; }
-  @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+  body:not(.verbose) #cost { display: none; }
+  body:not(.verbose) .meta { display: none; }
+  body:not(.verbose):not(.desktop) #state { display: flex; }
+
+  /* Transcript area */
+  #current {
+    flex: none;
+    height: calc(76vh - 140px);
+    min-height: 190px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 24px;
+    text-align: center;
+  }
+  #past {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 24px 48px;
+    text-align: center;
+    mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+  }
+  .line { max-width: 980px; margin: 0 auto; }
+  #current .line {
+    font-size: clamp(32px, 5.5vw, 64px);
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -.02em;
+    animation: rise .32s ease-out;
+  }
+  #past .line {
+    color: var(--mute);
+    font-size: clamp(19px, 2.4vw, 28px);
+    line-height: 1.3;
+    margin-bottom: 16px;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
   .line.again { color: var(--warn); }
-  /* SILENTLY_PARTIALS: the words so far, greyed, until the sentence's first answer replaces them */
   #current .line.partial { color: var(--mute); animation: none; }
   .line.unsure .meta { color: var(--warn); }
   .meta { display: block; font-size: 13px; letter-spacing: 0; color: var(--mute); margin-top: 8px; }
-  #empty { color: var(--mute); font-size: clamp(18px, 2.2vw, 24px); line-height: 1.5; max-width: 34ch; margin: 0 auto; }
-  #note { flex: none; margin: 0 auto; max-width: 900px; padding: 10px 18px; border: 1px solid var(--line);
-          border-radius: 12px; color: var(--mute); font-size: clamp(15px, 1.6vw, 19px); text-align: center; }
-  #note:empty { display: none; }
-  /* normal mode (the default): only the words and the level */
-  body:not(.verbose):not(.desktop) #state, body:not(.verbose) #cost { visibility: hidden; }
-  body:not(.verbose) .meta { display: none; }
-  /* phones: controls and level stacked, words sized to the narrow screen */
-  @media (max-width: 640px) {
-    html, body { height: 100dvh; }
-    header { grid-template-columns: 1fr; justify-items: center; gap: 10px; padding: 12px 16px; }
-    .level { width: 100%; }
-    #cost { display: none; }
-    #current { height: 52dvh; padding: 0 16px; }
-    #current .line { font-size: clamp(28px, 8.5vw, 40px); }
-    #past { padding: 8px 16px 40px; }
-    #past .line { font-size: 18px; margin-bottom: 12px; }
-    #empty { font-size: 20px; }
-    #note { margin: 0 16px; font-size: 14px; }
+  #empty {
+    color: var(--mute);
+    font-size: clamp(17px, 2vw, 22px);
+    line-height: 1.5;
+    max-width: 38ch;
+    margin: 0 auto;
   }
-  /* ?view=stage: for a room (a phone held up, or on a projector). The newest sentence as large as fits, white on
-     black; the ones before small below it; the level a thin bar along the top; Pause and Clear at the bottom. */
-  body.stage { --bg: #000; --fg: #fff; --mute: #77756f; --line: #222220; --accent: #7cc4ad; }
-  body.stage header { position: fixed; top: 0; left: 0; right: 0; display: block; padding: 0; z-index: 1; }
-  body.stage #state, body.stage #cost, body.stage #note { display: none; }
-  body.stage #left { position: fixed; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); justify-content: center; }
-  body.stage #controls { gap: 10px; }
-  body.stage #controls button { font-size: 16px; min-width: 84px; min-height: 44px; padding: 8px 18px; color: #a9a69e;
-                                border-color: #3a3936; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-  body.stage #controls button:active { background: #222; }
-  body.stage #controls #gpu.hot { color: var(--accent); border-color: var(--accent); }
-  body.stage #controls #gpu.starting { color: var(--warn); border-color: var(--warn); }
-  /* GPU off: the button says so, filled, so a blank screen still shows what to press */
-  #gpu.cold, body.stage #controls #gpu.cold { color: #000; background: var(--warn); border-color: var(--warn); }
-  body.stage.paused #toggle { color: #000; background: var(--accent); border-color: var(--accent); }
+  #empty small {
+    display: block;
+    margin-top: 10px;
+    font-size: 13.5px;
+    color: var(--mute);
+    opacity: 0.85;
+  }
+  #note {
+    flex: none;
+    margin: 6px auto 0;
+    max-width: 900px;
+    padding: 8px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--mute);
+    font-size: clamp(14px, 1.5vw, 17px);
+    text-align: center;
+  }
+  #note:empty { display: none; }
+
+  /* Subtle Fast Mode -> Personal Model Nudge */
+  #fast-nudge {
+    flex: none;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    padding: 8px 16px 14px;
+    font-size: 13px;
+    color: var(--mute);
+  }
+  #fast-nudge.show { display: flex; }
+  #fast-nudge a {
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 500;
+    margin-left: 5px;
+  }
+  #fast-nudge a:hover { text-decoration: underline; }
+  body.stage #fast-nudge { display: none; }
+
+  /* Play clip button */
+  .play {
+    font: 13px var(--sans);
+    color: var(--mute);
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 10px;
+    margin-left: .45em;
+    vertical-align: middle;
+    cursor: pointer;
+    letter-spacing: 0;
+    font-weight: 400;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .play:hover, .play.on { color: var(--accent); border-color: var(--accent); }
+  #current .play { font-size: 15px; padding: 4px 12px; }
+
+  /* Listen Tab */
+  #listen { display: none; }
+  body.listen #current, body.listen #past { display: none; }
+  body.listen #listen {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 24px;
+    text-align: center;
+  }
+  body.stage.listen #listen { position: fixed; inset: 50px 0 calc(66px + env(safe-area-inset-bottom)); }
+  #lsay { font-size: clamp(30px, 6vw, 58px); font-weight: 650; letter-spacing: -.02em; line-height: 1.1; }
+  #lsay.speaking { color: var(--good); }
+  #lsub { color: var(--mute); font-size: 15px; max-width: 34em; line-height: 1.5; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--surface); padding: 2px; }
+  .seg button { font: 500 13.5px/1 var(--sans); color: var(--mute); background: none; border: 0; padding: 8px 16px; border-radius: 999px; cursor: pointer; touch-action: manipulation; }
+  .seg button.on { color: #fff; background: var(--accent); }
+  #lplay { font-size: 14px; padding: 8px 18px; margin: 0; }
+  #lplay:disabled { opacity: .4; cursor: default; }
+
+  /* Holding border */
+  body.holding::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    border: 5px solid var(--accent);
+    pointer-events: none;
+    z-index: 5;
+  }
+  .noanim { animation: none !important; }
+  .hidden { display: none !important; }
+
+  /* Phones */
+  @media (max-width: 680px) {
+    html, body { height: 100dvh; }
+    header { padding: 10px 14px 8px; gap: 8px; justify-content: center; }
+    #left, #right { justify-content: center; }
+    .level-wrap { padding: 0 14px; }
+    #cost { display: none; }
+    #current { height: 48dvh; padding: 0 16px; }
+    #current .line { font-size: clamp(26px, 8vw, 38px); }
+    #past { padding: 8px 16px 36px; }
+    #past .line { font-size: 18px; margin-bottom: 12px; }
+    #empty { font-size: 18px; }
+  }
+
+  /* ?view=stage: high-contrast room/projector mode */
+  body.stage { --bg: #000; --surface: #141414; --card: #141414; --fg: #fff; --mute: #88867f; --line: #262624; --accent: #7cc4ad; --good: #7cc4ad; }
+  body.stage header { position: fixed; top: 0; left: 0; right: 0; display: block; padding: 0; z-index: 2; }
+  body.stage #state, body.stage #cost, body.stage #note, body.stage #right, body.stage #engine-seg, body.stage #gain-seg { display: none; }
+  body.stage .level-wrap { position: fixed; top: 0; left: 0; right: 0; padding: 0; z-index: 2; }
   body.stage .level { width: 100%; height: 6px; border-radius: 0; }
   body.stage .level i { border-radius: 0; }
+  body.stage #left { position: fixed; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); justify-content: center; }
+  body.stage #controls { gap: 10px; }
+  body.stage #controls button { font-size: 16px; min-width: 84px; min-height: 44px; padding: 8px 18px; color: #b5b2aa; background: transparent;
+                                border-color: #3a3936; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  body.stage #controls button:active { background: #222; }
+  body.stage.paused #toggle { color: #000; background: var(--accent); border-color: var(--accent); }
   body.stage #current { position: fixed; left: 0; right: 0; top: 6px; height: 70dvh;
-                        padding: max(3dvh, env(safe-area-inset-top)) max(4vw, env(safe-area-inset-right))
+                        padding: max(3dvh, 46px, env(safe-area-inset-top)) max(4vw, env(safe-area-inset-right))
                                  2dvh max(4vw, env(safe-area-inset-left)); }
   body.stage #current .line { width: 100%; max-width: none; font-weight: 650; line-height: 1.06; letter-spacing: -.02em; }
   body.stage #past { position: fixed; left: 0; right: 0; top: calc(6px + 70dvh); overflow: hidden;
-                     bottom: calc(66px + env(safe-area-inset-bottom));  /* (above the buttons) */
+                     bottom: calc(66px + env(safe-area-inset-bottom));
                      padding: 0 max(4vw, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4vw, env(safe-area-inset-left));
                      mask-image: linear-gradient(to bottom, #000 55%, transparent); }
-  body.stage #past .line { max-width: none; font-size: clamp(16px, 4.4vmin, 44px) !important;  /* (not fit()'s size) */
-                           line-height: 1.2; margin: 0 0 .35em; }
+  body.stage #past .line { max-width: none; font-size: clamp(16px, 4.4vmin, 44px) !important; line-height: 1.2; margin: 0 0 .35em; }
   body.stage #empty { font-size: clamp(18px, 5.5vmin, 48px); }
-  .noanim { animation: none !important; }
-  /* stage: hold anywhere (not on a button) to talk; let go to send. No text selection or iOS callout on a hold */
-  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  body.holding::after { content: ""; position: fixed; inset: 0; border: 6px solid var(--accent); pointer-events: none;
-                              z-index: 3; }
-  /* stage: a red dot in the corner while the page has lost the laptop (it reconnects by itself) */
+  body.stage #tabs { position: fixed; top: calc(6px + max(6px, env(safe-area-inset-top))); left: 0; right: 0; z-index: 2; padding: 0; pointer-events: none; }
+  body.stage #tabs a { pointer-events: auto; font-size: 14px; padding: 6px 14px; }
+  body.stage #tabs a.on { border-color: #3a3936; background: transparent; }
+
   #conn { display: none; position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left));
-          width: 12px; height: 12px; border-radius: 50%; background: #d9534f; z-index: 2; }
+          width: 12px; height: 12px; border-radius: 50%; background: #d9534f; z-index: 3; }
   body.stage.offline #conn { display: block; }
-  /* stage: how long the GPU stays warm, tiny in the top right (blank while it's off) */
   #timer { display: none; position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));
-           z-index: 2; font-size: 11px; color: #5d5b56; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+           z-index: 3; font-size: 11px; color: #6e6c66; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
   body.stage #timer { display: block; }
   #timer.low { color: var(--warn); }
-  /* tabs: Live (the words), Typing test (/typing), Listen (the words spoken in the earbuds, not shown) */
-  #tabs { flex: none; display: flex; justify-content: center; align-items: center; gap: 4px; padding: 12px 16px 0; }
-  #tabs a { color: var(--mute); text-decoration: none; font-size: 13px; padding: 5px 13px; border-radius: 999px;
-            border: 1px solid transparent; -webkit-tap-highlight-color: transparent; }
-  #tabs a:hover { color: var(--fg); }
-  #tabs a.on { color: var(--fg); border-color: var(--line); }
-  #tabs a.tab-setup { color: var(--mute); border-color: var(--line); transition: color 140ms ease, border-color 140ms ease; }
-  #tabs a.tab-setup:hover { color: var(--fg); border-color: var(--mute); }
-  #tabs .tab-sep { width: 1px; height: 14px; background: var(--line); margin: 0 4px; flex: none; }
-  body.stage #tabs { position: fixed; top: calc(6px + max(6px, env(safe-area-inset-top))); left: 0; right: 0; z-index: 2;
-                     padding: 0; pointer-events: none; }
-  body.stage #tabs a { pointer-events: auto; font-size: 14px; padding: 6px 14px; }
-  body.stage #tabs a.on { border-color: #3a3936; }
-  body.stage #current { padding-top: max(3dvh, 46px, env(safe-area-inset-top)); }
-  /* each sentence's play button: what the band heard for it, played on this screen */
-  .play { font: 14px system-ui, sans-serif; color: var(--mute); background: none; border: 1px solid var(--line);
-          border-radius: 999px; padding: 2px 10px; margin-left: .5em; vertical-align: middle; cursor: pointer;
-          letter-spacing: 0; font-weight: 400; -webkit-tap-highlight-color: transparent; }
-  .play:hover, .play.on { color: var(--accent); border-color: var(--accent); }
-  #current .play { font-size: 16px; padding: 4px 12px; }
-  /* Listen: no words on screen; what it's doing, large */
-  #listen { display: none; }
-  body.listen #current, body.listen #past { display: none; }
-  body.listen #listen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-                        gap: 22px; padding: 24px; text-align: center; }
-  body.stage.listen #listen { position: fixed; inset: 50px 0 calc(66px + env(safe-area-inset-bottom)); }
-  #lsay { font-size: clamp(30px, 6vw, 60px); font-weight: 650; letter-spacing: -.02em; line-height: 1.1; }
-  #lsay.speaking { color: var(--accent); }
-  #lsub { color: var(--mute); font-size: 15px; max-width: 30em; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-  .seg button { font: inherit; font-size: 14px; color: var(--mute); background: none; border: 0; padding: 8px 16px;
-                cursor: pointer; touch-action: manipulation; }
-  .seg button.on { color: #000; background: var(--accent); }
-  #lplay { font-size: 15px; padding: 8px 18px; margin: 0; }
-  #lplay:disabled { opacity: .4; cursor: default; }
 </style>
 </head>
 <body>
 <nav id="tabs"><a data-tab="live">Live</a><a data-tab="typing">Typing test</a><a data-tab="listen">Listen</a></nav>
+
 <header>
   <div id="left">
-    <div id="controls"><button id="toggle" title="Start or stop listening (the GPU stays warm)">…</button>
-      <button id="gpu" title="Start the GPU now (1-2 min), or keep it warm another 20 min">…</button>
+    <div id="controls">
+      <button id="toggle" title="Pause or resume hands-free listening">…</button>
+      <button id="gpu" class="hidden" title="Wake the personal speech engine">…</button>
       <button id="clear" title="Clear the screen">Clear</button>
-      <button id="off" title="Stop the demo: the band, the server and the GPU (start it again from this address)">⏻</button></div>
+      <button id="off" title="Stop session">⏻</button>
+    </div>
+    <div class="seg-mini" id="engine-seg" role="group" aria-label="Recognition mode">
+      <button type="button" data-engine="fast">Fast (Instant)</button>
+      <button type="button" data-engine="personal">Personal</button>
+    </div>
     <div id="state"><span class="dot" id="dot"></span><span id="what">connecting…</span></div>
   </div>
-  <div class="level"><i id="lvl"></i></div>
-  <div id="cost">–</div>
+
+  <div id="right">
+    <div class="seg-mini" id="gain-seg" role="group" aria-label="Mic sensitivity" title="Band microphone sensitivity">
+      <button type="button" data-gain="62" title="Quiet voice (+11.0 dB · higher sensitivity)">Quiet voice</button>
+      <button type="button" data-gain="40" title="Normal (0.0 dB · balanced sensitivity)">Normal</button>
+      <button type="button" data-gain="22" title="Loud voice (-9.0 dB · lower sensitivity)">Loud voice</button>
+    </div>
+    <span class="chip hidden" id="engine-badge"></span>
+    <span class="chip hidden" id="band-chip" title="Band battery &amp; connection">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="7" width="16" height="10" rx="2" ry="2"></rect>
+        <line x1="22" y1="11" x2="22" y2="13"></line>
+      </svg>
+      <span id="band-chip-text"></span>
+    </span>
+    <div id="cost">–</div>
+  </div>
 </header>
-<div id="err-banner" role="alert"><span id="err-text"></span><button type="button" id="err-close" aria-label="Dismiss error">&times;</button></div>
+
+<div class="level-wrap"><div class="level"><i id="lvl"></i></div></div>
+
+<div id="pdm-banner" class="banner" role="alert">
+  <span>Band microphone sensor error — restart your band to restore audio.</span>
+  <button type="button" class="banner-btn" id="btn-pdm-restart">Restart band</button>
+</div>
+<div id="err-banner" class="banner" role="alert">
+  <span id="err-text"></span>
+  <button type="button" id="err-close" aria-label="Dismiss error">&times;</button>
+</div>
+
 <p id="note"></p>
 <div id="current"></div>
 <div id="past"></div>
+
 <div id="listen">
   <div id="lsay">Listening</div>
-  <div id="lsub">Speak silently and pause: you'll hear it in the earbuds (the laptop's sound output), not on screen.</div>
-  <div class="seg" id="lwhich"><button data-v="settled">After Claude's check · accurate</button><button data-v="first">First answer · fast</button></div>
-  <button class="play" id="lplay" disabled>▶ what the band heard</button>
+  <div id="lsub">Speak softly or silently and pause — you'll hear your words in your earbuds, not on screen.</div>
+  <div class="seg" id="lwhich">
+    <button data-v="settled">Accurate (refined)</button>
+    <button data-v="first">Instant</button>
+  </div>
+  <button class="play" id="lplay" disabled>▶ Play what the band heard</button>
 </div>
-<span id="conn" title="reconnecting to the laptop"></span>
-<span id="timer" title="minutes until the GPU shuts down by itself"></span>
+
+<div id="fast-nudge">
+  <span>Missing words?</span>
+  <a id="fast-nudge-link" href="#">Train your personal voice model &rarr;</a>
+</div>
+
+<span id="conn" title="Reconnecting..."></span>
+<span id="timer"></span>
+
 <script>
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-// ?view=verbose: timings, "unsure" / "checked" marks, "didn't catch that", errors and cost (web.py --verbose).
-// Normal: the sentences only, as they settle.
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
 const _qs = new URLSearchParams(location.search);
 if (_qs.get("desktop") === "1") {
   try { sessionStorage.setItem("silently_desktop", "1"); } catch {}
@@ -204,7 +575,29 @@ const _rawSetupPort = _qs.get("setup_port");
 if (_rawSetupPort && /^\d+$/.test(_rawSetupPort)) {
   try { sessionStorage.setItem("silently_setup_port", _rawSetupPort); } catch {}
 }
+const _rawPtt = _qs.get("ptt");
+if (_rawPtt) {
+  try { sessionStorage.setItem("silently_ptt_hotkey", _rawPtt); } catch {}
+}
+const _rawTrained = _qs.get("trained");
+if (_rawTrained === "0" || _rawTrained === "1") {
+  try { sessionStorage.setItem("silently_personal_trained", _rawTrained); } catch {}
+}
+
 const DESKTOP = _qs.get("desktop") === "1" || (() => { try { return sessionStorage.getItem("silently_desktop") === "1"; } catch { return false; } })();
+let pttHotkey = _rawPtt || (() => { try { return sessionStorage.getItem("silently_ptt_hotkey") || ""; } catch { return ""; } })();
+let personalTrained = (_rawTrained || (() => { try { return sessionStorage.getItem("silently_personal_trained") || ""; } catch { return ""; } })()) === "1";
+
+function syncTheme() {
+  try {
+    const saved = localStorage.getItem("silently_setup_theme");
+    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = saved ? saved === "dark" : prefersDark;
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  } catch {}
+}
+window.addEventListener("storage", (e) => { if (e.key === "silently_setup_theme") syncTheme(); });
+
 function setupPortParam() {
   let port = _qs.get("setup_port");
   if (!port || !/^\d+$/.test(port)) {
@@ -216,24 +609,32 @@ function setupHubUrl() {
   const port = setupPortParam();
   return `http://127.0.0.1:${port}/${DESKTOP ? "?desktop=1" : ""}`;
 }
+
 const VIEW = _qs.get("view");
-const VERBOSE = VIEW === "verbose", STAGE = VIEW === "stage";  // stage: big words for a room (the CSS above)
+const VERBOSE = VIEW === "verbose";
+const STAGE = VIEW === "stage";
 document.body.classList.toggle("verbose", VERBOSE);
 document.body.classList.toggle("stage", STAGE);
 document.body.classList.toggle("desktop", DESKTOP);
 const LISTEN = _qs.get("tab") === "listen";
 document.body.classList.toggle("listen", LISTEN);
+
 {
   const base = [];
   if (VIEW) base.push(`view=${encodeURIComponent(VIEW)}`);
   if (DESKTOP) base.push("desktop=1");
   const sp = _qs.get("setup_port") || (() => { try { return sessionStorage.getItem("silently_setup_port") || ""; } catch { return ""; } })();
   if (sp && /^\d+$/.test(sp)) base.push(`setup_port=${encodeURIComponent(sp)}`);
+  const th = (() => { try { return localStorage.getItem("silently_setup_theme") || ""; } catch { return ""; } })();
+  if (th) base.push(`theme=${encodeURIComponent(th)}`);
+  if (pttHotkey) base.push(`ptt=${encodeURIComponent(pttHotkey)}`);
+  if (_rawTrained === "0" || _rawTrained === "1") base.push(`trained=${_rawTrained}`);
+
   const q = (extra) => {
     const all = extra ? [...base, extra] : base;
     return all.length ? "?" + all.join("&") : "";
   };
-  const href = {live: "/" + q(), typing: "/typing" + q(), listen: "/" + q("tab=listen")};
+  const href = { live: "/" + q(), typing: "/typing" + q(), listen: "/" + q("tab=listen") };
   for (const a of document.querySelectorAll("#tabs a[data-tab]")) {
     a.href = href[a.dataset.tab];
     a.classList.toggle("on", a.dataset.tab === (LISTEN ? "listen" : "live"));
@@ -248,34 +649,113 @@ document.body.classList.toggle("listen", LISTEN);
     sep.setAttribute("aria-hidden", "true");
     $("tabs").prepend(back, sep);
   }
+  $("fast-nudge-link").href = setupHubUrl();
 }
-const EMPTY = (DESKTOP && !STAGE)
-  ? '<p id="empty">Silently is ready. Speak silently or switch to another app: words will appear here and type into your active window.</p>'
-  : "";
-$("current").innerHTML = EMPTY;
 
-function fit() {  // stage: the newest sentence at the largest size that fits its box (whole words, no scrolling)
+let currentEngine = "personal";
+let currentSpeechStyle = "whisper";
+let currentGain = 40;
+let autoWarmSent = false;
+
+function pttKeyLabel() {
+  const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || "");
+  if (pttHotkey === "ralt") return isMac ? "Right Option" : "Right Alt";
+  if (pttHotkey === "ctrl_space") return "Ctrl + Space";
+  if (pttHotkey === "off") return "";
+  return DESKTOP ? (isMac ? "Right Option" : "Right Alt") : "Space";
+}
+
+function emptyHtml() {
+  if (STAGE) return "";
+  const keyLbl = pttKeyLabel();
+  const lead = currentSpeechStyle === "silent"
+    ? "Speak softly or silently — words appear here as you pause."
+    : "Start speaking — words appear here as you pause.";
+  let sub = "";
+  if (DESKTOP) {
+    sub = keyLbl
+      ? `Switch to any app to dictate there, or hold ${keyLbl} for push-to-talk.`
+      : "Switch to any app to dictate straight into your active window.";
+  } else {
+    sub = "Hold Space (or press and hold the screen) for push-to-talk.";
+  }
+  return `<p id="empty">${esc(lead)}<small>${esc(sub)}</small></p>`;
+}
+
+function updateEmptyPlaceholder() {
+  const el = $("empty");
+  if (el) $("current").innerHTML = emptyHtml();
+}
+$("current").innerHTML = emptyHtml();
+
+function updateListenCopy() {
+  $("lsub").textContent = currentSpeechStyle === "silent"
+    ? "Speak softly or silently and pause — you'll hear your words in your earbuds, not on screen."
+    : "Start speaking and pause — you'll hear your words in your earbuds, not on screen.";
+}
+
+function updateEngineUI(eng) {
+  if (eng === "fast" || eng === "personal") currentEngine = eng;
+  for (const b of document.querySelectorAll("#engine-seg button")) {
+    b.classList.toggle("on", b.dataset.engine === currentEngine);
+  }
+  updateEngineBadgeAndGpu();
+  const showNudge = currentEngine === "fast" && !personalTrained && !STAGE;
+  $("fast-nudge").classList.toggle("show", showNudge);
+}
+
+function updateGainUI(g) {
+  const n = Math.max(0, Math.min(80, Math.round(Number(g ?? 40))));
+  currentGain = n;
+  const presets = [62, 40, 22];
+  let nearest = null;
+  for (const p of presets) {
+    if (Math.abs(n - p) <= 5) { nearest = p; break; }
+  }
+  for (const b of document.querySelectorAll("#gain-seg button")) {
+    b.classList.toggle("on", nearest !== null && Number(b.dataset.gain) === nearest);
+  }
+}
+
+for (const b of document.querySelectorAll("#engine-seg button")) {
+  b.onclick = () => {
+    const eng = b.dataset.engine;
+    if (eng === currentEngine) return;
+    updateEngineUI(eng);
+    ws?.send(JSON.stringify({ type: "set_engine", engine: eng }));
+  };
+}
+for (const b of document.querySelectorAll("#gain-seg button")) {
+  b.onclick = () => {
+    const g = Number(b.dataset.gain);
+    updateGainUI(g);
+    ws?.send(JSON.stringify({ type: "set_gain", gain: g }));
+  };
+}
+$("btn-pdm-restart").onclick = () => {
+  ws?.send(JSON.stringify({ type: "reboot_band" }));
+  $("pdm-banner").classList.remove("show");
+  state("ready", "restarting band…");
+};
+
+function fit() {
   if (!STAGE) return;
   const box = $("current"), p = box.querySelector(".line");
   if (!p) return;
   const cs = getComputedStyle(box);
   const H = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  let lo = 16, hi = Math.max(17, Math.floor(H / 2));  // (at most two lines' height: one short word isn't a wall)
+  let lo = 16, hi = Math.max(17, Math.floor(H / 2));
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
     p.style.fontSize = mid + "px";
-    // (the line is the box's full width, so a word too long for it shows as scrollWidth > clientWidth; both are
-    // whole pixels while H isn't, hence the 1 px)
     if (p.scrollHeight <= H + 1 && p.scrollWidth <= p.clientWidth) lo = mid; else hi = mid;
   }
   p.style.fontSize = lo + "px";
 }
 addEventListener("resize", () => requestAnimationFrame(fit));
+
 let sentAt = 0, timer = null;
-let listenAt = 0, lastLen = 0;  // when the sentence being heard started showing; how long the last one sent ran (ms)
-// A sentence that ran this long but came back as filler only ("Okay.", "Thank you.": hidden) was probably words the
-// recognizer missed, not a bump: say so instead of nothing. Live (2026-10-28) all 6 such clips ran 2.2-6.9 s and looked
-// like the sentences that did come back (activity, loudness, contrast); bumps and breaths are under 2 s.
+let listenAt = 0, lastLen = 0;
 const MISSED_MS = 2000;
 
 function state(kind, text) {
@@ -285,10 +765,19 @@ function state(kind, text) {
   document.body.classList.toggle("reading", kind === "reading");
   clearInterval(timer);
   if (kind === "reading") {
-    timer = setInterval(() => { $("what").textContent = `reading… ${((Date.now() - sentAt) / 1000).toFixed(0)} s`; }, 250);
+    timer = setInterval(() => {
+      $("what").textContent = `reading… ${((Date.now() - sentAt) / 1000).toFixed(0)} s`;
+    }, 250);
   }
 }
-const readyText = () => DESKTOP ? (running ? "ready · speak or switch apps" : "paused · hold hotkey or click") : "listening for you";
+
+function readyText() {
+  const keyLbl = pttKeyLabel();
+  if (running) return DESKTOP ? "listening · speak or switch apps" : "listening";
+  if (pttHotkey === "off") return "paused · click Resume to listen";
+  return keyLbl ? `paused · hold ${keyLbl} to speak` : "paused · hold screen to speak";
+}
+
 function showError(msg) {
   const b = $("err-banner");
   if (!msg) {
@@ -302,9 +791,9 @@ function showError(msg) {
 }
 $("err-close").onclick = () => showError("");
 
-const shown = {};  // line id -> its element, so Claude's settled answer can update it
+const shown = {};
+let partialEl = null, partialPrev = null;
 
-let partialEl = null, partialPrev = null;  // the grey line, and the sentence it moved aside while the speaker talks
 function partial(text) {
   if (!text) return;
   if (!partialEl) {
@@ -318,12 +807,13 @@ function partial(text) {
   partialEl.textContent = text;
   fit();
 }
-function endPartial(restore) {  // restore: no answer is coming, so the last sentence goes back to the middle
+
+function endPartial(restore) {
   if (!partialEl) return;
   partialEl.remove();
   partialEl = null;
   if (restore && partialPrev && partialPrev.parentElement === $("past")) $("current").append(partialPrev);
-  else if (restore && !$("current").firstElementChild && !$("past").firstElementChild && EMPTY) $("current").innerHTML = EMPTY;
+  else if (restore && !$("current").firstElementChild && !$("past").firstElementChild) $("current").innerHTML = emptyHtml();
   partialPrev = null;
 }
 
@@ -331,7 +821,7 @@ function add(html, cls = "", id = null) {
   endPartial(false);
   $("empty")?.remove();
   const prev = $("current").firstElementChild;
-  if (prev) $("past").prepend(prev);  // the last sentence moves down to the earlier ones
+  if (prev) $("past").prepend(prev);
   $("past").scrollTop = 0;
   const p = document.createElement("p");
   p.className = "line " + cls;
@@ -346,12 +836,11 @@ function add(html, cls = "", id = null) {
   fit();
 }
 
-// The play button: the sentence's band audio (web.py /clip/<id>.wav: rumble cut, level raised), on this screen's speaker
 let lastClip = null, playing = null;
 function playClip(id, btn) {
   if (playing) { playing.audio.pause(); playing.btn?.classList.remove("on"); }
   const audio = new Audio(`/clip/${id}.wav`);
-  playing = {audio, btn};
+  playing = { audio, btn };
   btn?.classList.add("on");
   const done = () => { btn?.classList.remove("on"); if (playing?.audio === audio) playing = null; };
   audio.onended = audio.onerror = done;
@@ -363,15 +852,15 @@ document.addEventListener("click", (e) => {
 });
 $("lplay").onclick = () => { if (lastClip != null) playClip(lastClip, $("lplay")); };
 
-function rebuild(lines) {  // the server's transcript (on connecting) or an empty screen (cleared on any screen)
+function rebuild(lines) {
   partialEl = partialPrev = null;
-  $("current").innerHTML = lines.length ? "" : EMPTY;
+  $("current").innerHTML = lines.length ? "" : emptyHtml();
   $("past").innerHTML = "";
   for (const k in shown) delete shown[k];
   for (const l of lines) add(`<span class="t">${esc(l.text)}</span>`, "noanim", l.id);
 }
 
-function revise(ev) {  // Claude settled a sentence already shown: new words and/or a changed "unsure" mark
+function revise(ev) {
   const p = shown[ev.id];
   if (!p) return;
   if (!ev.text) { p.remove(); return; }
@@ -389,111 +878,204 @@ function revise(ev) {  // Claude settled a sentence already shown: new words and
 let running = false;
 function setRunning(on) {
   running = on;
-  $("toggle").textContent = STAGE ? (on ? "Pause" : "Resume") : on ? "● Listening" : "Paused";
+  $("toggle").textContent = STAGE ? (on ? "Pause" : "Resume") : on ? "● Listening" : "Resume";
   $("toggle").classList.toggle("on", on);
   document.body.classList.toggle("paused", !on);
   if (!on) $("lvl").style.width = "0%";
 }
-// Pause / Resume: hands-free off and on. Paused, the conversation keeps running and only holding the screen sends
-// a sentence (for a noisy room: noise can't start one).
+
 $("toggle").onclick = () => {
   if (!running) warmIfCold();
-  ws?.send(JSON.stringify({type: "handsfree", on: !running}));
+  ws?.send(JSON.stringify({ type: "handsfree", on: !running }));
 };
 
-// Hold anywhere but a button (or hold Space on the laptop) to talk, let go to send (no pause needed; works paused or
-// not). A hold under HOLD_MIN_MS is a tap: dropped unsent.
 const HOLD_MIN_MS = 350;
 let holdAt = 0;
 function hold() {
   holdAt = Date.now();
   document.body.classList.add("holding");
-  ws?.send(JSON.stringify({type: "hold", down: true}));
+  ws?.send(JSON.stringify({ type: "hold", down: true }));
   warmIfCold();
 }
 document.addEventListener("pointerdown", (e) => {
-  if (holdAt || e.button > 0 || e.target.closest("button, a")) return;
+  if (holdAt || e.button > 0 || e.target.closest("button, a, .seg-mini, .seg")) return;
   hold();
 });
 document.addEventListener("keydown", (e) => {
   if (e.code !== "Space") return;
-  e.preventDefault();  // (Space would also press a focused button, or scroll)
+  e.preventDefault();
   if (!e.repeat && !holdAt) hold();
 });
 document.addEventListener("keyup", (e) => { if (e.code === "Space") { e.preventDefault(); letGo(); } });
-window.addEventListener("blur", letGo);  // (a key let go in another window never sends keyup here)
+window.addEventListener("blur", letGo);
 function letGo() {
   if (!holdAt) return;
   const tap = Date.now() - holdAt < HOLD_MIN_MS;
   holdAt = 0;
   document.body.classList.remove("holding");
-  ws?.send(JSON.stringify({type: "hold", down: false, cancel: tap}));
+  ws?.send(JSON.stringify({ type: "hold", down: false, cancel: tap }));
 }
 for (const kind of ["pointerup", "pointercancel"]) document.addEventListener(kind, letGo);
-$("clear").onclick = () => ws?.send(JSON.stringify({type: "clear"}));  // (every screen clears, the phone's too)
-async function toLauncher() {  // once the launcher has the address again (the GPU is stopped first), its Start page
+$("clear").onclick = () => ws?.send(JSON.stringify({ type: "clear" }));
+
+async function toLauncher() {
   for (;;) {
-    try { if ((await fetch("/launcher/status", {cache: "no-store"})).ok) return location.replace("/"); } catch {}
+    try { if ((await fetch("/launcher/status", { cache: "no-store" })).ok) return location.replace("/"); } catch {}
     await new Promise((r) => setTimeout(r, 1500));
   }
 }
-// Off: stops everything (the band's link, this server, the GPU). The launcher (tools/demo_launcher.py) then serves this
-// address again with a Start button, which "quitting" sends the page back to.
-$("off").onclick = () => { if (confirm("Stop the demo? (the band, the server and the GPU)")) ws?.send(JSON.stringify({type: "quit"})); };
-// The GPU button: "Warm up" starts it (1-2 min) or, warm already, makes its idle countdown 20 min again; "Starting..."
-// while it boots. The stage's timer shows the minutes left. The laptop's cost line, every second, drives both.
+$("off").onclick = () => { if (confirm("Stop this session?")) ws?.send(JSON.stringify({ type: "quit" })); };
+
 let gpuStarting = false;
-$("gpu").onclick = () => {
-  if (gpuStarting) return;
-  ws?.send(JSON.stringify({type: "warm"}));
-  if (!$("gpu").classList.contains("hot")) gpuButton({starting: true, warm_seconds: 0});
-};
 let gpuCold = false;
+let lastWarmSeconds = 0;
+
+$("gpu").onclick = () => {
+  if (gpuStarting || currentEngine === "fast") return;
+  ws?.send(JSON.stringify({ type: "warm" }));
+  if (!$("gpu").classList.contains("hot")) gpuButton({ starting: true, warm_seconds: 0 });
+};
+
+function updateEngineBadgeAndGpu() {
+  const badge = $("engine-badge");
+  const gpuBtn = $("gpu");
+  const costEl = $("cost");
+
+  if (currentEngine === "fast") {
+    gpuBtn.classList.add("hidden");
+    costEl.style.display = "none";
+    badge.className = "chip fast";
+    badge.textContent = "Fast Mode · Instant";
+    corner.gpu = "";
+    showCorner();
+    return;
+  }
+
+  costEl.style.display = "";
+  const hideManualGpu = DESKTOP && !VERBOSE && !STAGE;
+  gpuBtn.classList.toggle("hidden", hideManualGpu);
+
+  if (hideManualGpu) {
+    if (gpuStarting || gpuCold) {
+      badge.className = "chip waking";
+      badge.textContent = "Waking speech engine…";
+      if (gpuCold && !gpuStarting && !autoWarmSent) {
+        autoWarmSent = true;
+        ws?.send(JSON.stringify({ type: "warm" }));
+      }
+    } else {
+      badge.className = "chip hidden";
+      badge.textContent = "";
+    }
+  } else {
+    badge.className = "chip hidden";
+    badge.textContent = "";
+  }
+}
+
 function gpuButton(ev) {
   gpuStarting = !!ev.starting;
-  gpuCold = !gpuStarting && !(ev.warm_seconds > 0);
+  lastWarmSeconds = Number(ev.warm_seconds || 0);
+  gpuCold = !gpuStarting && !(lastWarmSeconds > 0);
+  if (!gpuCold) autoWarmSent = false;
+
   const b = $("gpu");
   b.classList.toggle("starting", gpuStarting);
   b.classList.toggle("hot", !gpuStarting && !gpuCold);
   b.classList.toggle("cold", gpuCold);
-  b.textContent = gpuStarting ? "Starting…" : gpuCold ? "Start GPU" : "Warm up";  // (the countdown: the timer)
-  corner.gpu = gpuStarting ? "GPU starting…" : gpuCold ? "GPU off" : clock(ev.warm_seconds);
+  b.textContent = gpuStarting ? "Waking…" : gpuCold ? "Wake engine" : "Engine warm";
+
+  corner.gpu = currentEngine === "fast"
+    ? ""
+    : gpuStarting ? "Waking…" : gpuCold ? "Engine asleep" : clock(lastWarmSeconds);
   showCorner();
+  updateEngineBadgeAndGpu();
 }
-// The top right: the band's battery and the GPU's minutes left ("band 82% · 14:32"); low battery in orange
-const corner = {gpu: "", band: "", low: false};
+
+const corner = { gpu: "", band: "", low: false };
 function showCorner() {
   $("timer").textContent = [corner.band, corner.gpu].filter(Boolean).join(" · ");
   $("timer").classList.toggle("low", corner.low);
 }
-function warmIfCold() {  // Resume or a hold with the GPU off: start it now (the sentence would wait for it anyway)
-  if (gpuCold && !gpuStarting) $("gpu").onclick();
+
+function updateBandChip(ev) {
+  const chip = $("band-chip");
+  const text = $("band-chip-text");
+  const hasBatt = ev.battery !== undefined && ev.battery !== null && ev.battery !== "";
+  const pct = hasBatt ? Math.max(0, Math.min(100, Math.round(Number(ev.battery)))) : null;
+  const isFull = ev.power_state === "usb_full" || ev.power_state === "full";
+  const vbus = Boolean(ev.vbus) || ev.power_state === "usb" || ev.power_state === "usb_full";
+  const chg = Boolean(ev.chg) || ev.power_state === "charging";
+  const low = !vbus && (ev.low_battery === true || (pct !== null && pct < 20));
+
+  if (pct !== null || vbus || chg) {
+    chip.classList.remove("hidden");
+    chip.className = "chip";
+    let lbl = "";
+    if (chg) {
+      chip.classList.add("fast");
+      lbl = pct !== null ? `Charging · ${pct}%` : "Charging";
+    } else if (vbus) {
+      chip.classList.add("ok");
+      lbl = (pct === null || pct >= 98 || isFull) ? "USB · Charged" : `USB · ${pct}%`;
+    } else if (low) {
+      chip.classList.add("low");
+      lbl = `Low · ${pct}%`;
+    } else {
+      lbl = `${pct}%`;
+    }
+    text.textContent = lbl;
+    corner.band = lbl;
+    corner.low = low;
+    showCorner();
+  }
+
+  const pdmErr = ev.pdm === "err" || ev.pdm === false || ev.pdm_ok === false;
+  $("pdm-banner").classList.toggle("show", pdmErr);
+
+  if (ev.gain !== undefined && ev.gain !== null && !Number.isNaN(Number(ev.gain))) {
+    updateGainUI(ev.gain);
+  }
+}
+
+function warmIfCold() {
+  if (currentEngine !== "fast" && gpuCold && !gpuStarting) {
+    ws?.send(JSON.stringify({ type: "warm" }));
+    gpuButton({ starting: true, warm_seconds: 0 });
+  }
 }
 
 const took = () => sentAt ? `<span class="meta">${((Date.now() - sentAt) / 1000).toFixed(1)} s after you stopped</span>` : "";
 const money = (x) => "$" + (x < 10 ? x.toFixed(2) : x.toFixed(0));
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-// Listen: what's happening, in words (never the sentence itself)
+/* Listen Tab */
 let speakingN = 0;
 function lsay(text, cls = "") {
   if (!LISTEN) return;
-  if (speakingN > 0 && cls !== "speaking") return;  // (speaking wins until it has played)
+  if (speakingN > 0 && cls !== "speaking") return;
   $("lsay").textContent = text;
   $("lsay").className = cls;
 }
 const lwhichNow = () => $("lwhich").querySelector(".on")?.dataset.v || "settled";
-function lwhich(v) { for (const b of document.querySelectorAll("#lwhich button")) b.classList.toggle("on", b.dataset.v === v); }
+function lwhich(v) {
+  for (const b of document.querySelectorAll("#lwhich button")) {
+    b.classList.toggle("on", b.dataset.v === v);
+  }
+}
 for (const b of document.querySelectorAll("#lwhich button")) {
-  b.onclick = () => { lwhich(b.dataset.v); ws?.send(JSON.stringify({type: "listen", on: true, which: b.dataset.v})); };
+  b.onclick = () => {
+    lwhich(b.dataset.v);
+    ws?.send(JSON.stringify({ type: "listen", on: true, which: b.dataset.v }));
+  };
 }
 function listenEvent(ev) {
   switch (ev.type) {
-    case "hello": ws?.send(JSON.stringify({type: "listen", on: true})); lwhich(ev.listen || "settled"); lsay("Listening"); break;
+    case "hello": ws?.send(JSON.stringify({ type: "listen", on: true })); lwhich(ev.listen || "settled"); lsay("Listening"); break;
     case "listen": lwhich(ev.which); break;
     case "listening": lsay("Hearing you…"); break;
     case "sent": lsay("Reading…"); break;
-    case "heard": case "say_again": lsay(!ev.text ? "Listening" : lwhichNow() === "first" ? "Speaking…" : "Checking…"); break;
+    case "heard": case "say_again": lsay(!ev.text ? "Listening" : lwhichNow() === "first" ? "Speaking…" : "Refining…"); break;
     case "speaking":
       speakingN = Math.max(0, speakingN + (ev.on ? 1 : -1));
       if (speakingN) lsay("Speaking in your earbuds", "speaking"); else lsay("Listening");
@@ -510,28 +1092,55 @@ function handle(ev) {
     case "quitting":
       ws = null; rebuild([]);
       if (DESKTOP) { location.replace(setupHubUrl()); break; }
-      $("current").innerHTML = '<p id="empty">Demo stopped.</p>'; toLauncher(); break;
+      $("current").innerHTML = '<p id="empty">Session stopped.</p>';
+      toLauncher();
+      break;
     case "cleared": rebuild([]); break;
     case "hello":
       $("note").textContent = ev.note || "";
-      // (no conversation running: start one, hands-free unless someone pressed Pause)
-      if (!ev.running) ws?.send(JSON.stringify({type: "start", handsfree: !ev.paused, partner: false}));
+      if (ev.ptt_hotkey) pttHotkey = ev.ptt_hotkey;
+      if (ev.speech_style || ev.settings?.speech_style) {
+        currentSpeechStyle = ev.speech_style || ev.settings.speech_style;
+        updateEmptyPlaceholder();
+        updateListenCopy();
+      }
+      if (ev.gain != null || ev.settings?.gain != null) {
+        updateGainUI(ev.gain ?? ev.settings.gain);
+      }
+      updateEngineUI(ev.engine || ev.settings?.engine || currentEngine);
+      if (!ev.running) ws?.send(JSON.stringify({ type: "start", handsfree: !ev.paused, partner: false }));
       else { setRunning(ev.handsfree); state("ready", readyText()); }
       break;
+    case "settings":
+      if (ev.settings) {
+        if (ev.settings.engine) updateEngineUI(ev.settings.engine);
+        if (ev.settings.speech_style) {
+          currentSpeechStyle = ev.settings.speech_style;
+          updateEmptyPlaceholder();
+          updateListenCopy();
+        }
+        if (ev.settings.gain != null) updateGainUI(ev.settings.gain);
+      }
+      break;
     case "started": showError(""); state("ready", readyText()); break;
-    case "handsfree": setRunning(ev.on); if (DESKTOP) state("ready", readyText()); break;
+    case "handsfree": setRunning(ev.on); state("ready", readyText()); break;
     case "ended": state("", "stopped"); setRunning(false); break;
     case "level": $("lvl").style.width = Math.max(0, Math.min(100, ev.above * 5)) + "%"; break;
     case "listening": listenAt = Date.now(); state("listening", "hearing you…"); break;
     case "sent": sentAt = Date.now(); lastLen = listenAt ? sentAt - listenAt : 0; listenAt = 0; state("reading", "reading…"); break;
     case "heard": showError(""); add(`<span class="t">${esc(ev.text)}</span>` + took(), "", ev.id); state("ready", readyText()); break;
-    case "say_again":  // the confidence model is unsure (it was trained on read sentences): shown anyway, marked in verbose
+    case "say_again":
       if (VERBOSE) add(`<span class="t">${esc(ev.text || "–")}</span>` + took().replace("</span>", " · unsure</span>"), "unsure", ev.id);
       else if (ev.text) add(`<span class="t">${esc(ev.text)}</span>`, "", ev.id);
       else endPartial(true);
-      state("ready", readyText()); break;
+      state("ready", readyText());
+      break;
     case "revised": revise(ev); break;
-    case "band": corner.band = `band ${ev.battery}%`; corner.low = ev.battery < 20; showCorner(); break;
+    case "band": updateBandChip(ev); break;
+    case "status":
+      if (ev.clear_error) { showError(""); state("ready", readyText()); }
+      else if (ev.text) { state("ready", ev.text); }
+      break;
     case "partial": partial(ev.text); break;
     case "no_words":
       endPartial(!(VERBOSE && lastLen >= MISSED_MS));
@@ -543,16 +1152,18 @@ function handle(ev) {
       if (VERBOSE) add(esc(ev.text), "again");
       break;
     case "cost": {
-      const gpu = ev.starting ? "GPU starting…" : ev.warm_seconds > 0 ? `GPU warm ${clock(ev.warm_seconds)} more` : "GPU off";
-      $("cost").innerHTML = `<b>${money(ev.total)}</b> so far · GPU ${money(ev.gpu)} · Claude ${money(ev.claude)}<br>${gpu}`;
+      if (ev.engine && ev.engine !== currentEngine) updateEngineUI(ev.engine);
+      if (ev.gain != null && ev.gain !== currentGain) updateGainUI(ev.gain);
+      if (currentEngine !== "fast") {
+        const gpu = ev.starting ? "Waking speech engine…" : ev.warm_seconds > 0 ? `Engine warm ${clock(ev.warm_seconds)}` : "Engine asleep";
+        $("cost").innerHTML = `<b>${money(ev.total)}</b> so far · ${gpu}`;
+      }
       gpuButton(ev);
       break;
     }
   }
 }
 
-// The laptop sends something every second (the cost line), so 6 s of silence means the link is dead even if the
-// socket never said so (a phone on Tailscale that slept or changed networks): drop it and connect again.
 let ws = null, lastMsg = 0;
 function connect() {
   const s = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ui`);
@@ -577,7 +1188,6 @@ function reconnect() {
 setInterval(() => { if (ws && Date.now() - lastMsg > 6000) reconnect(); }, 2000);
 connect();
 
-// stage: keep the phone's screen on (needs the https page: Tailscale serve), and on Android a tap goes full screen
 let lock = null;
 async function wake() {
   if (!STAGE || !("wakeLock" in navigator) || (lock && !lock.released)) return;
@@ -586,7 +1196,7 @@ async function wake() {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   wake();
-  if (ws && Date.now() - lastMsg > 3000) reconnect();  // (back from the lock screen: don't wait for the watchdog)
+  if (ws && Date.now() - lastMsg > 3000) reconnect();
 });
 document.addEventListener("click", () => {
   wake();

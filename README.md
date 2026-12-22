@@ -6,9 +6,9 @@
   <img alt="Silently" src="assets/wordmark-light.svg" width="380">
 </picture>
 
-### Type by talking with your mouth closed.
+### Type silently, softly, or with a whisper.
 
-A throat-worn wearable and speech recognizer that turns near-silent, closed-mouth speech into text on **Mac and Windows**. Build the band from off-the-shelf parts with no 3D printer, then run it locally, self-hosted on your own accounts, or on optional Silently Cloud.
+A throat-worn wearable and speech recognizer for **Mac and Windows** — built for soft whispers, quiet or strained voices (dysphonia / dysarthria), closed-mouth silent speech, and wireless throat-mic calls in Microsoft Teams, Zoom, and Discord. Build the band from off-the-shelf parts with no 3D printer, then use it locally as a wireless mic, instantly in **Fast Mode**, or with a speaker-adapted **Personal Voice** model (self-hosted or on optional Silently Cloud).
 
 <p>
   <a href="#build-the-band"><img src="https://img.shields.io/badge/build%20guide-off--the--shelf%20DIY-2563eb?style=flat-square" alt="Build guide: off-the-shelf DIY"></a>
@@ -27,7 +27,7 @@ A throat-worn wearable and speech recognizer that turns near-silent, closed-mout
   &nbsp;&middot;&nbsp;
   <a href="#use-as-a-normal-microphone">Normal Mic Mode</a>
   &nbsp;&middot;&nbsp;
-  <a href="#enroll--train-your-voice">Enroll &amp; Train</a>
+  <a href="#fast-mode-zero-training--personal-voice">Fast Mode &amp; Personal Voice</a>
   &nbsp;&middot;&nbsp;
   <a href="https://silently.sh" target="_blank" rel="noopener noreferrer">silently.sh</a>
 </p>
@@ -56,14 +56,17 @@ A throat-worn wearable and speech recognizer that turns near-silent, closed-mout
 </td>
 <td width="62%" valign="top">
 
-You wear a small sealed acoustic microphone on your throat (a **Seeed XIAO nRF52840 Sense** + 100 mAh LiPo on a soft neckband, not EMG) that picks up the faint internal sound of closed-mouth speech. Works best in a quiet space (the current single-mic design still hears loud room noise).
+You wear a small sealed acoustic microphone on your throat (a **Seeed XIAO nRF52840 Sense** + 100 mAh LiPo on a soft neckband, not EMG) that picks up faint vocal-tract vibrations from soft whispers, quiet/hoarse voices (dysphonia or dysarthria), or closed-mouth silent speech. Works best in a quiet space (the current single-mic design still hears loud room noise).
 
-1. **Stream over BLE or USB:** 16 kHz audio (IMA-ADPCM over 2 Mbps Bluetooth LE) + 833 Hz accelerometer.
-2. **Hands-free or push-to-talk:** Local VAD detects when a closed-mouth sentence starts and ends, ignoring voiced speech and bumps.
-3. **Speaker-adapted recognition:** A fast multi-model Whisper + Parakeet + LLM ensemble on Modal turns your speech into text in about 1 second after you pause (0.8 s in the demo, typically 1 to 2 s in daily use).
+1. **Stream over BLE or USB:** 16 kHz audio (IMA-ADPCM over 2 Mbps Bluetooth LE) + 833 Hz accelerometer, with automatic idle power-down (~7–14 weeks standby on a 100–150 mAh LiPo).
+2. **Three ways to use it immediately:**
+   - **Wireless Microphone (`silently mic`):** Use the band as a normal wireless throat mic in **Microsoft Teams, Zoom, Discord, OBS**, or OS dictation — zero cloud account or training.
+   - **Fast Mode (`silently fast` / `silently run --fast`):** Instant Day-1 streaming dictation for soft whispers and quiet voices with zero model training required (via Silently Cloud or your own `SONIOX_API_KEY`).
+   - **Personal Voice (`silently enroll` + `silently train` + `silently run`):** A speaker-adapted Whisper + Parakeet + LLM ensemble on Modal for near-silent closed-mouth speech and your exact voice style (typically 0.8 to 2 s after you pause).
+3. **Hands-free or push-to-talk:** Local VAD + speech-style presets (`whisper`, `dysphonic`, `silent`, `custom`) adapt gain and pause timing to how you speak.
 4. **Type anywhere:** Words appear in the local Live UI, Typing Test, Listen earbud mode, or directly into any desktop app (Slack, Cursor, Notion, Monkeytype).
 
-**Zero lock-in:** You can [build the band yourself](#build-the-band) and run everything 100% locally (wireless mic mode) or self-hosted on your own Modal and Anthropic accounts with nothing touching our servers or Silently Cloud.
+**Zero lock-in:** You can [build the band yourself](#build-the-band) and run everything 100% locally (wireless mic mode), with your own `SONIOX_API_KEY` (Fast Mode), or self-hosted on your own Modal and Anthropic accounts with nothing touching our servers or Silently Cloud.
 
 </td>
 </tr>
@@ -93,8 +96,8 @@ No terminal, virtual environment, or Python install required. Works for wireless
 </p>
 
 1. **Install & launch:** Open the `.dmg` on macOS (drag **Silently** to Applications) or run `Silently-Setup.exe` on Windows (no admin prompt required). Silently runs in your **menu bar / system tray**.
-2. **Everything built in:** Includes the desktop window, **Use band as microphone** (virtual mic bridge), guided voice setup, a **floating dictation pill**, and **built-in keystroke typing** into any active app (Slack, Cursor, Notion, Monkeytype).
-3. **Connect & start:** Turn on your band over Bluetooth or plug it in via USB. Use **Use band as microphone** immediately with zero training, or enter your 6-character access code (claim one at <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">silently.sh/dashboard</a>), click **Open voice setup** to record sentences, click **Train my model**, and click **Start Dictating**.
+2. **Everything built in:** Includes the desktop window, **Wireless Microphone** for Microsoft Teams / Zoom / Discord, **Fast Mode** instant dictation (zero training), guided **Personal Voice** setup, a **floating dictation pill**, and **built-in keystroke typing** into any active app (Slack, Cursor, Notion, Monkeytype).
+3. **Connect & start:** Turn on your band over Bluetooth or plug it in via USB. Use **Wireless Microphone** immediately with zero account, or enter your 6-character access code (claim one at <a href="https://silently.sh/dashboard" target="_blank" rel="noopener noreferrer">silently.sh/dashboard</a>) to start **Fast Mode** right away — and optionally record sentences in **Voice Setup** whenever you want a custom **Personal Voice** model for near-silent closed-mouth speech.
 
 ---
 
@@ -129,44 +132,49 @@ This opens **`http://127.0.0.1:8780`** to guide you through connecting your band
 #### 3. Daily use
 
 ```bash
-silently mic                 # Use the band as a normal wireless/USB mic in any app (no training needed)
-silently run                 # Opens Live, Typing Test, and Listen tabs (closed-mouth speech)
+silently mic                 # Wireless throat mic for Microsoft Teams, Zoom, Discord, OBS (zero training)
+silently fast                # Fast Mode: instant streaming dictation on day 1 (Silently Cloud or SONIOX_API_KEY)
+silently run                 # Live UI, Typing Test, and Listen tabs (add --fast for Fast Mode, or Personal Voice)
 silently typer --all         # Types what you say into any active app (Windows & macOS)
 silently launcher            # Start/stop the live stage view from your phone over Tailscale
-silently board meter         # Check live mic, IMU, and battery levels over BLE or USB
+silently board status        # Live firmware, battery, charging, gain, link, and sensor health (pdm/imu)
+silently board meter         # Live mic, IMU, and battery levels over BLE or USB
+silently board reboot        # Soft-reboot the band over USB or Bluetooth LE (REBOOT!)
+silently board dfu           # Enter UF2 firmware-upload mode over USB-C (DFU!UF2)
 ```
 
 ---
 
 ## Use as a normal microphone
 
-You do **not** have to use Silently only for closed-mouth speech or train a speech model to use the band. `silently mic` bridges the band's 16 kHz audio (over Bluetooth LE or USB) straight into a virtual microphone on your computer so any app (Zoom, Discord, OBS, voice notes, or built-in Mac/Windows dictation) can use it as a regular wireless throat mic with zero cloud account or training.
+You do **not** have to train a speech model or speak with your mouth closed to use the band. `silently mic` bridges the band's 16 kHz audio (over Bluetooth LE or USB) straight into a virtual microphone on your computer so any app (**Microsoft Teams, Zoom, Discord, OBS**, voice notes, or built-in Mac/Windows dictation) can use it as a regular wireless throat mic with zero cloud account or training — great for soft whispers, quiet/hoarse voices (dysphonia or dysarthria), and noisy rooms.
 
 1. **Install a free virtual audio cable once:**
    - **macOS:** `brew install blackhole-2ch` (from <a href="https://existential.audio/blackhole/" target="_blank" rel="noopener noreferrer">BlackHole</a>)
    - **Windows:** Download and install <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener noreferrer">VB-Cable</a> (run `VBCABLE_Setup_x64.exe` as Administrator)
-2. **Start the bridge** (or click **Use band as microphone** in the app / `silently` Setup Hub):
+2. **Start the bridge** (or click **Wireless Microphone** in the app / `silently` Setup Hub):
    ```bash
    silently mic                 # Auto-detects BlackHole (macOS) or VB-Cable (Windows)
    silently mic --monitor       # Optional: listen through your own speakers/headphones to test
    silently mic --list          # List all output devices
    ```
 3. **Select the virtual mic in your app or OS sound settings:**
-   - **macOS:** Pick **`BlackHole 2ch`** as your microphone input.
-   - **Windows:** Pick **`CABLE Output (VB-Audio Virtual Cable)`** as your microphone input.
+   - **macOS:** Pick **`BlackHole 2ch`** as your microphone input in Teams, Zoom, Discord, or System Settings.
+   - **Windows:** Pick **`CABLE Output (VB-Audio Virtual Cable)`** as your microphone input in Teams, Zoom, Discord, or Windows Sound Settings.
 
-Useful flags: `--hw-gain 40` (hardware mic gain 0 to 80, where 40 is 0 dB for normal speech and 60 to 80 boosts soft whispers), `--gain-db 6` (extra digital boost), `--hp 80` (high-pass filter in Hz to cut clothing/neck thumps; `0` disables).
+Useful flags: `--hw-gain 40` (hardware mic gain 0 to 80, where 40 is 0 dB for normal speech and 52 to 80 boosts soft whispers or quiet/dysphonic voices), `--gain-db 6` (extra digital boost), `--hp 80` (high-pass filter in Hz to cut clothing/neck thumps; `0` disables).
 
 ---
 
-## Enroll & train your voice
+## Fast Mode (zero training) & Personal Voice
 
-Every person's throat acoustics are slightly different, so you record a one-time set of scripted sentences and train your own personal model. **Three commands total** (or click the buttons in `silently`):
+- **Fast Mode (`silently fast` or `silently run --fast`):** Start dictating on day 1 with no enrollment recordings. Works great for soft whispers and quiet/hoarse voices using Silently Cloud or your own `SONIOX_API_KEY` in `.env`. Pass `--speech-style whisper|dysphonic|silent|custom` to match how you speak.
+- **Personal Voice (`silently enroll` + `silently train`):** Every person's throat acoustics are slightly different — especially for near-silent closed-mouth speech or dysphonic/dysarthric voices. Record a one-time set of sentences (starting at 100 or 250 sentences, up to 1,000+, resumable anytime) and train your own personal 8-model ensemble:
 
 ```bash
-silently enroll alex          # 1. Guided browser session (band check, practice, scripted sentences; resumable)
+silently enroll alex          # 1. Guided browser session (choose speech style & sentence target; resumable)
 silently train alex           # 2. One command: packs audio, uploads, trains on GPU, publishes & activates
-silently run                  # 3. Start typing with your mouth closed
+silently run                  # 3. Start dictating with your personal voice model
 ```
 
 - **One proven 8-model ensemble:** `silently train alex` trains the full 8-model ensemble on your scripted recordings.
@@ -225,13 +233,15 @@ Always flash and verify the XIAO over USB-C **before** soldering a live LiPo bat
 
 #### Quick bench check over USB
 
-Run `silently board meter --link usb` (do not use a plain text serial monitor, since the firmware streams binary `0xA5 0x5A` audio/IMU frames alongside status packets and forces USB mode while the port is open) and check the onboard RGB LED. LED status codes in [`firmware/silently/silently.ino`](firmware/silently/silently.ino):
+Run `silently board status --link usb` or `silently board meter --link usb` (do not use a plain text serial monitor, since the firmware streams binary `0xA5 0x5A` audio/IMU frames alongside `silently 2` status packets and prioritizes USB while the port is open).
+
+Status & LED behavior in **`silently 2`** ([`firmware/silently/silently.ino`](firmware/silently/silently.ino)):
 
 - **Green blinking every 500 ms:** Streaming over USB Serial (`115200` baud framing; USB takes priority whenever a host program has the serial port open).
 - **Green short 20 ms flash every 5 seconds:** Connected and streaming over 2 Mbps Bluetooth LE (`silently`, service `73696c65-6e74-0001-8000-00805f9b34fb`).
-- **Off (when unplugged and idle):** Advertising over Bluetooth LE (`silently`) and waiting to connect (`Bluefruit.autoConnLed` is turned off to save battery).
-- **Fast Red blinking (100 ms):** PDM microphone initialization failed. Confirm you have the **Sense** board (`102010469`) and compiled for `xiaonRF52840Sense`.
-- **Solid Red:** Accelerometer (`LSM6DS3TR-C` at `0x6A`) initialization failed.
+- **Off (when unplugged and idle):** Low-power Bluetooth LE standby (`500 ms` advertising with the PDM mic and accelerometer powered down automatically, giving roughly **7–14 weeks of standby** on a 100–150 mAh LiPo; `Bluefruit.autoConnLed` is disabled to save power).
+- **Non-halting sensor health (`pdm=err` / `imu=missing`):** Unlike older firmware, `silently 2` never halts on a red LED in a sealed enclosure (a 10 s hardware watchdog also guards against hangs). Instead, microphone or accelerometer faults are reported live in the status line (`pdm=err`, `imu=missing`), automatically retried for PDM stalls, and surfaced in `silently board status` and the desktop app.
+- **Maintenance commands (no enclosure teardown):** `silently board reboot` sends `REBOOT!` over USB or BLE for a clean soft reset; `silently board dfu` sends `DFU!UF2` over **USB-C only** to mount the `XIAO-SENSE` UF2 upload drive without pressing the hardware `RST` button.
 
 ### Step 2: Solder & insulate the LiPo battery
 
@@ -308,12 +318,12 @@ Acoustic cross-section (side view, worn against the neck)
 
 | Symptom | Cause & fix |
 |---|---|
-| **Band not found over Bluetooth (`silently`)** | Close Arduino Serial Monitor or any program holding the USB COM port (`silently.ino` prioritizes USB whenever a serial port is open). Confirm the LiPo is charged (`batt_mv >= 3500`) and Bluetooth is enabled on your computer. |
+| **Band not found over Bluetooth (`silently`)** | Close Arduino Serial Monitor or any program holding the USB COM port (`silently.ino` prioritizes USB whenever a serial port is open). Confirm the LiPo is charged (`batt_mv >= 3500`), Bluetooth is turned on, and (on macOS) Silently has Bluetooth permission in **System Settings > Privacy & Security > Bluetooth**. |
 | **Weak or muffled throat signal** | Check for an air gap around the silicone tip skirt (on either the PCB or neck skin), make sure no adhesive blocked the mic port, slide the tip slightly closer to the side of the larynx, and test higher hardware gain (`silently board meter --gain 60` or `silently mic --monitor --hw-gain 60`). |
 | **Compile error on `bluefruit.h` or `Adafruit_TinyUSB.h`** | Wrong board package installed. Remove *Seeed nRF52 mbed-enabled Boards* and install **Seeed nRF52 Boards (`Seeeduino:nrf52` `1.1.13`)**. |
-| **Upload fails or no COM port appears** | Use a data-capable USB-C cable (not charge-only), double-tap the tiny `RST` button next to USB-C until `XIAO-SENSE` mounts, and upload to the new bootloader port. |
-| **Fast Red blinking LED (100 ms)** | `PDM.begin(1, 16000)` failed. Verify your board is the **Sense** model (`102010469`) and that `--fqbn Seeeduino:nrf52:xiaonRF52840Sense` is selected. |
-| **Solid Red LED** | `LSM6DS3TR-C` accelerometer (`0x6A`) failed to initialize. Power-cycle or tap `RST` and re-flash `xiaonRF52840Sense`. |
+| **Upload fails or no COM port appears** | Use a data-capable USB-C cable (not charge-only). If the band is already running `silently 2`, run `silently board dfu` (USB-C only) to enter upload mode automatically, or double-tap the tiny `RST` button next to USB-C until `XIAO-SENSE` mounts. |
+| **Status reports `pdm=err` (Band Mic Error)** | `PDM.begin(1, 16000)` failed or stalled. Try `silently board reboot` (or **Restart Band** in the tray menu), confirm your board is the **Sense** model (`102010469`), and verify it was compiled for `Seeeduino:nrf52:xiaonRF52840Sense`. |
+| **Status reports `imu=missing`** | The `LSM6DS3TR-C` accelerometer (`0x6A`) did not respond on I2C (audio still works). Try `silently board reboot` or re-flash `xiaonRF52840Sense`. |
 | **Audio clipping (`peak` near `0 dBFS`)** | Lower hardware mic gain (`--gain 30` or `--hw-gain 30`; default `40` is `0 dB`). |
 
 ---

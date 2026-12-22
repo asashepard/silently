@@ -21,6 +21,7 @@ from silently.desktop import icons
 
 DASHBOARD_URL = "https://silently.sh/dashboard"
 
+_ID_BAND_STATUS = 1000
 _ID_OPEN = 1001
 _ID_START_LIVE = 1002
 _ID_PAUSE_RESUME = 1003
@@ -31,6 +32,11 @@ _ID_TOGGLE_MIC = 1007
 _ID_DASHBOARD = 1008
 _ID_QUIT = 1009
 _ID_UPDATE = 1010
+_ID_START_FAST = 1011
+_ID_START_PERSONAL = 1012
+_ID_SWITCH_ENGINE = 1013
+_ID_REBOOT_BAND = 1014
+_ID_CHECK_UPDATES = 1015
 
 
 class TrayController:
@@ -42,21 +48,31 @@ class TrayController:
         on_open: Callable[[], None],
         on_quit: Callable[[], None],
         on_start_dictating: Callable[[], None] | None = None,
+        on_start_fast: Callable[[], None] | None = None,
+        on_start_personal: Callable[[], None] | None = None,
+        on_switch_engine: Callable[[str], None] | None = None,
         on_stop_dictating: Callable[[], None] | None = None,
         on_toggle_pause_resume: Callable[[bool], None] | None = None,
         on_toggle_typer: Callable[[bool], None] | None = None,
         on_toggle_pill: Callable[[bool], None] | None = None,
         on_toggle_mic: Callable[[bool], None] | None = None,
+        on_reboot_band: Callable[[], None] | None = None,
+        on_check_updates: Callable[[], None] | None = None,
         on_open_dashboard: Callable[[], None] | None = None,
     ):
         self._on_open = on_open
         self._on_quit = on_quit
         self._on_start_dictating = on_start_dictating
+        self._on_start_fast = on_start_fast or on_start_dictating
+        self._on_start_personal = on_start_personal or on_start_dictating
+        self._on_switch_engine = on_switch_engine
         self._on_stop_dictating = on_stop_dictating
         self._on_toggle_pause_resume = on_toggle_pause_resume
         self._on_toggle_typer = on_toggle_typer
         self._on_toggle_pill = on_toggle_pill
         self._on_toggle_mic = on_toggle_mic
+        self._on_reboot_band = on_reboot_band
+        self._on_check_updates = on_check_updates or on_open
         self._on_open_dashboard = on_open_dashboard or (lambda: webbrowser.open(DASHBOARD_URL))
 
         self._lock = threading.Lock()
@@ -66,6 +82,10 @@ class TrayController:
             "paused": False,
             "handsfree": True,
             "phase": "offline",
+            "engine": "auto",
+            "speech_style": "whisper",
+            "band": {},
+            "has_fast_stt": False,
             "typer_enabled": True,
             "pill_enabled": True,
             "last_error": "",
@@ -102,26 +122,87 @@ class TrayController:
         with self._lock:
             return dict(self._state)
 
+    @staticmethod
+    def _band_status_line(st: dict) -> str:
+        band = st.get("band") if isinstance(st.get("band"), dict) else {}
+        if band.get("pdm") == "err":
+            return "Band Mic Error"
+        batt = band.get("battery")
+        connected = bool(band.get("connected")) or batt is not None
+        if not connected:
+            return "Band · Standby"
+        bid = str(band.get("id") or "").strip()
+        prefix = f"Band {bid}" if bid else "Band"
+        ps = str(band.get("power_state") or "").lower()
+        if ps == "charging" and batt is not None:
+            return f"{prefix} · Charging ({batt}%)"
+        if ps == "usb_full":
+            return f"{prefix} · Charged (USB)"
+        if batt is not None:
+            return f"{prefix} · {batt}%"
+        return f"{prefix} · Connected"
+
+    @staticmethod
+    def _battery_tip_part(band: dict) -> str:
+        if not isinstance(band, dict):
+            return ""
+        batt = band.get("battery")
+        ps = str(band.get("power_state") or "").lower()
+        if ps == "charging" and batt is not None:
+            return f"Charging ({batt}%)"
+        if ps == "usb_full":
+            return "Charged (USB)"
+        if batt is not None:
+            return f"{batt}%"
+        return ""
+
+    @staticmethod
+    def _band_is_connected(st: dict) -> bool:
+        band = st.get("band") if isinstance(st.get("band"), dict) else {}
+        return bool(
+            band.get("connected")
+            or band.get("battery") is not None
+            or st.get("live_running")
+            or st.get("mic_running")
+        )
+
     def _badge_and_tip(self, st: dict) -> tuple[str | None, str]:
         live_active = bool(st.get("live_running"))
         mic_active = bool(st.get("mic_running"))
         phase = str(st.get("phase") or "offline").lower()
         paused = bool(st.get("paused"))
         handsfree = bool(st.get("handsfree", True))
+        band = st.get("band") if isinstance(st.get("band"), dict) else {}
+        engine = str(st.get("engine") or "").strip().lower()
+        batt_part = self._battery_tip_part(band)
+        suffix = f" · {batt_part}" if batt_part else ""
+
+        if band.get("pdm") == "err":
+            return "error", "Silently · Band Mic Error"
 
         if live_active:
             if phase == "error" or st.get("last_error"):
                 return "error", "Silently · Check band connection"
             if phase == "reading":
-                return "reading", "Silently · Reading..."
+                return "reading", f"Silently · Transcribing...{suffix}"
             if phase == "holding":
-                return "holding", "Silently · Holding to talk"
+                return "holding", f"Silently · Listening (Push-to-talk){suffix}"
             if phase == "listening" or (not paused and handsfree and phase != "paused"):
-                return "listening", "Silently · Dictating"
-            return None, "Silently · Paused"
+                mode_label = (
+                    "Fast Mode" if engine == "fast"
+                    else ("Personal Voice" if engine == "personal" else "Dictating")
+                )
+                return "listening", f"Silently · {mode_label}{suffix}"
+            return None, f"Silently · Paused{suffix}"
+
         if mic_active:
-            return "mic", "Silently · Microphone active"
-        return None, "Silently · Ready"
+            return "mic", f"Silently · Wireless Mic live{suffix}"
+
+        if batt_part:
+            return None, f"Silently · {batt_part}"
+        if st.get("has_fast_stt"):
+            return None, "Silently · Ready (Fast Mode)"
+        return None, "Silently · Idle"
 
     def update_state(self, state: dict | None) -> None:
         """Update tray state from any thread and refresh icon/tooltip if changed."""
@@ -223,6 +304,19 @@ class TrayController:
             self._dispatch(self._on_open)
         elif cmd_id == _ID_START_LIVE:
             self._dispatch(self._on_start_dictating)
+        elif cmd_id == _ID_START_FAST:
+            self._dispatch(self._on_start_fast)
+        elif cmd_id == _ID_START_PERSONAL:
+            self._dispatch(self._on_start_personal)
+        elif cmd_id == _ID_SWITCH_ENGINE:
+            cur_eng = str(st.get("engine") or "personal").strip().lower()
+            target_eng = "personal" if cur_eng == "fast" else "fast"
+            if self._on_switch_engine is not None:
+                self._dispatch(self._on_switch_engine, target_eng)
+            elif target_eng == "fast":
+                self._dispatch(self._on_start_fast)
+            else:
+                self._dispatch(self._on_start_personal)
         elif cmd_id == _ID_PAUSE_RESUME:
             paused_mode = bool(st.get("paused")) or not bool(st.get("handsfree", True)) or st.get("phase") == "paused"
             self._dispatch(self._on_toggle_pause_resume, bool(paused_mode))
@@ -234,8 +328,12 @@ class TrayController:
             self._dispatch(self._on_toggle_pill, not bool(st.get("pill_enabled", True)))
         elif cmd_id == _ID_TOGGLE_MIC:
             self._dispatch(self._on_toggle_mic, not bool(st.get("mic_running", False)))
+        elif cmd_id == _ID_REBOOT_BAND:
+            self._dispatch(self._on_reboot_band)
         elif cmd_id == _ID_DASHBOARD:
             self._dispatch(self._on_open_dashboard)
+        elif cmd_id == _ID_CHECK_UPDATES:
+            self._dispatch(self._on_check_updates)
         elif cmd_id == _ID_UPDATE:
             self._dispatch(self._on_open)
         elif cmd_id == _ID_QUIT:
@@ -251,10 +349,12 @@ class TrayController:
 
     def _populate_win32_menu(self, user32, hmenu: int, st: dict) -> None:
         MF_STRING = 0x0000
+        MF_GRAYED = 0x0001
         MF_CHECKED = 0x0008
         MF_UNCHECKED = 0x0000
         MF_SEPARATOR = 0x0800
 
+        user32.AppendMenuW(hmenu, MF_STRING | MF_GRAYED, _ID_BAND_STATUS, self._band_status_line(st))
         user32.AppendMenuW(hmenu, MF_STRING, _ID_OPEN, "Open Silently")
         user32.SetMenuDefaultItem(hmenu, _ID_OPEN, 0)
 
@@ -272,20 +372,28 @@ class TrayController:
             )
             label = "Resume Hands-Free" if paused_mode else "Pause Listening"
             user32.AppendMenuW(hmenu, MF_STRING, _ID_PAUSE_RESUME, label)
+            cur_eng = str(st.get("engine") or "personal").strip().lower()
+            switch_label = "Switch to Personal Voice" if cur_eng == "fast" else "Switch to Fast Mode"
+            user32.AppendMenuW(hmenu, MF_STRING, _ID_SWITCH_ENGINE, switch_label)
             user32.AppendMenuW(hmenu, MF_STRING, _ID_STOP_LIVE, "Stop Dictating")
         else:
-            user32.AppendMenuW(hmenu, MF_STRING, _ID_START_LIVE, "Start Dictating")
+            user32.AppendMenuW(hmenu, MF_STRING, _ID_START_FAST, "Start Fast Mode (Instant)")
+            user32.AppendMenuW(hmenu, MF_STRING, _ID_START_PERSONAL, "Start Personal Voice")
 
         typer_flag = MF_STRING | (MF_CHECKED if st.get("typer_enabled", True) else MF_UNCHECKED)
         pill_flag = MF_STRING | (MF_CHECKED if st.get("pill_enabled", True) else MF_UNCHECKED)
         mic_flag = MF_STRING | (MF_CHECKED if st.get("mic_running") else MF_UNCHECKED)
 
+        user32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
         user32.AppendMenuW(hmenu, typer_flag, _ID_TOGGLE_TYPER, "Type into Active Apps")
         user32.AppendMenuW(hmenu, pill_flag, _ID_TOGGLE_PILL, "Show Floating Pill")
-        user32.AppendMenuW(hmenu, mic_flag, _ID_TOGGLE_MIC, "Use as Normal Microphone")
+        user32.AppendMenuW(hmenu, mic_flag, _ID_TOGGLE_MIC, "Wireless Microphone (Teams / Zoom)")
+        if self._band_is_connected(st):
+            user32.AppendMenuW(hmenu, MF_STRING, _ID_REBOOT_BAND, "Restart Band")
         user32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
-        user32.AppendMenuW(hmenu, MF_STRING, _ID_DASHBOARD, "Cloud Dashboard")
-        user32.AppendMenuW(hmenu, MF_STRING, _ID_QUIT, "Quit Silently")
+        user32.AppendMenuW(hmenu, MF_STRING, _ID_DASHBOARD, "Account & Credits...")
+        user32.AppendMenuW(hmenu, MF_STRING, _ID_CHECK_UPDATES, "Check for Updates...")
+        user32.AppendMenuW(hmenu, MF_STRING, _ID_QUIT, "Quit")
 
     # ------------------------------------------------------------------ Win32 native tray
 
@@ -643,7 +751,18 @@ class TrayController:
             ver = str(upd.get("latest_version") or "").strip().lstrip("v")
             return f"Update Available (v{ver})..." if ver else "Update Available..."
 
+        def band_status_label(_item=None) -> str:
+            return self._band_status_line(self._snapshot())
+
+        def band_connected(_item=None) -> bool:
+            return self._band_is_connected(self._snapshot())
+
+        def switch_engine_label(_item=None) -> str:
+            cur_eng = str(self._snapshot().get("engine") or "personal").strip().lower()
+            return "Switch to Personal Voice" if cur_eng == "fast" else "Switch to Fast Mode"
+
         menu = pystray.Menu(
+            pystray.MenuItem(band_status_label, None, enabled=False),
             pystray.MenuItem("Open Silently", lambda _i, _m: self._handle_command(_ID_OPEN), default=True),
             pystray.MenuItem(
                 update_label,
@@ -652,8 +771,13 @@ class TrayController:
             ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
-                "Start Dictating",
-                lambda _i, _m: self._handle_command(_ID_START_LIVE),
+                "Start Fast Mode (Instant)",
+                lambda _i, _m: self._handle_command(_ID_START_FAST),
+                visible=lambda item: not is_live(),
+            ),
+            pystray.MenuItem(
+                "Start Personal Voice",
+                lambda _i, _m: self._handle_command(_ID_START_PERSONAL),
                 visible=lambda item: not is_live(),
             ),
             pystray.MenuItem(
@@ -662,10 +786,16 @@ class TrayController:
                 visible=is_live,
             ),
             pystray.MenuItem(
+                switch_engine_label,
+                lambda _i, _m: self._handle_command(_ID_SWITCH_ENGINE),
+                visible=is_live,
+            ),
+            pystray.MenuItem(
                 "Stop Dictating",
                 lambda _i, _m: self._handle_command(_ID_STOP_LIVE),
                 visible=is_live,
             ),
+            pystray.Menu.SEPARATOR,
             pystray.MenuItem(
                 "Type into Active Apps",
                 lambda _i, _m: self._handle_command(_ID_TOGGLE_TYPER),
@@ -677,16 +807,22 @@ class TrayController:
                 checked=lambda item: bool(self._snapshot().get("pill_enabled", True)),
             ),
             pystray.MenuItem(
-                "Use as Normal Microphone",
+                "Wireless Microphone (Teams / Zoom)",
                 lambda _i, _m: self._handle_command(_ID_TOGGLE_MIC),
                 checked=lambda item: bool(self._snapshot().get("mic_running")),
             ),
+            pystray.MenuItem(
+                "Restart Band",
+                lambda _i, _m: self._handle_command(_ID_REBOOT_BAND),
+                visible=band_connected,
+            ),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Cloud Dashboard", lambda _i, _m: self._handle_command(_ID_DASHBOARD)),
-            pystray.MenuItem("Quit Silently", lambda _i, _m: self._handle_command(_ID_QUIT)),
+            pystray.MenuItem("Account & Credits...", lambda _i, _m: self._handle_command(_ID_DASHBOARD)),
+            pystray.MenuItem("Check for Updates...", lambda _i, _m: self._handle_command(_ID_CHECK_UPDATES)),
+            pystray.MenuItem("Quit", lambda _i, _m: self._handle_command(_ID_QUIT)),
         )
 
-        icon = pystray.Icon("silently", img, "Silently · Ready", menu)
+        icon = pystray.Icon("silently", img, "Silently · Idle", menu)
         self._pystray_icon = icon
         self._pystray_detached = detached
         self._icon_added = True

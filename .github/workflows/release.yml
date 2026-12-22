@@ -51,6 +51,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller pywebview pystray pillow
           pip install -e . --no-deps
+          python -c "import importlib.metadata as m, silently; from packaging.version import Version; mv, sv = m.version('silently'), silently.__version__; print(f'Installed silently metadata={mv} __version__={sv}'); assert Version(mv) == Version(sv), f'Version mismatch: {mv} != {sv}'"
 
       - name: Generate application icons
         shell: pwsh
@@ -148,6 +149,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller pywebview pystray pillow
           pip install -e . --no-deps
+          python -c "import importlib.metadata as m, silently; from packaging.version import Version; mv, sv = m.version('silently'), silently.__version__; print(f'Installed silently metadata={mv} __version__={sv}'); assert Version(mv) == Version(sv), f'Version mismatch: {mv} != {sv}'"
 
       - name: Import Apple Developer ID certificate (optional)
         env:

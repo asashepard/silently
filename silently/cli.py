@@ -5,11 +5,12 @@
     silently desktop        Open the Silently desktop app (tray, floating pill, global typer)
     silently setup          Open the Setup / Enroll / Train web hub
     silently mic            Use the band as a normal wireless/USB microphone (no training needed)
-    silently run            Run the live Silently UI (Cloud or Self-Hosted)
+    silently fast           Run Fast Mode directly (streaming speech recognition, no training needed)
+    silently run            Run the live Silently UI (Cloud, --fast, or Self-Hosted)
     silently enroll <name>  Run the 1,000-sentence enrollment page
     silently train <name>   Pack and train a speaker model (Cloud or Self-Hosted)
     silently typer          Type Silently speech into any window (Windows & macOS)
-    silently board ...      Low-level board CLI (meter, clip, takes, read)
+    silently board ...      Low-level board CLI (status, meter, clip, takes, read, reboot, dfu)
     silently launcher       Phone remote start/stop launcher over Tailscale
 """
 
@@ -19,6 +20,36 @@ import subprocess
 import sys
 
 from silently import config
+
+
+def _has_flag(argv: list[str], name: str) -> bool:
+    prefix = name + "="
+    return any(a == name or a.startswith(prefix) for a in argv)
+
+
+def _flag_value(argv: list[str], name: str) -> str:
+    prefix = name + "="
+    for i, a in enumerate(argv):
+        if a == name and i + 1 < len(argv):
+            return argv[i + 1]
+        if a.startswith(prefix):
+            return a[len(prefix):]
+    return ""
+
+
+def _build_web_args(prog: str, rest: list[str], cfg: dict, force_fast: bool = False) -> list[str]:
+    cleaned = [a for a in rest if a != "--fast"]
+    web_args: list[str] = [prog]
+    if force_fast and not _has_flag(cleaned, "--engine"):
+        web_args.extend(["--engine", "fast"])
+    rec_url, tok = config.active_endpoint(cfg)
+    if cfg.get("mode") == "cloud" and rec_url and tok:
+        os.environ["SILENTLY_TOKEN"] = tok
+        if not _has_flag(cleaned, "--url"):
+            web_args.extend(["--url", rec_url])
+    # Forward --ble-address and --speech-style cleanly (whether passed explicitly or in rest)
+    web_args.extend(cleaned)
+    return web_args
 
 
 def _ensure_self_hosted_modal():
@@ -154,13 +185,28 @@ def main():
         serve_setup(port=a.port, open_browser=not a.no_browser, fake=a.fake)
         return
 
+    if cmd == "fast":
+        cfg = config.load()
+        from silently.demo import web
+        sys.argv = _build_web_args("silently fast", rest, cfg, force_fast=True)
+        web.main()
+        return
+
     if cmd in ("run", "demo"):
         cfg = config.load()
+        want_fast = (
+            "--fast" in rest
+            or _flag_value(rest, "--engine").lower() == "fast"
+            or (not _has_flag(rest, "--engine") and cfg.get("recognition_engine") == "fast")
+        )
         rec_url, tok = config.active_endpoint(cfg)
-        if cfg.get("mode") == "cloud" and rec_url and tok:
+        if want_fast:
             from silently.demo import web
-            os.environ["SILENTLY_TOKEN"] = tok
-            sys.argv = ["silently run", "--url", rec_url, *rest]
+            sys.argv = _build_web_args("silently run", rest, cfg, force_fast=True)
+            web.main()
+        elif cfg.get("mode") == "cloud" and rec_url and tok:
+            from silently.demo import web
+            sys.argv = _build_web_args("silently run", rest, cfg, force_fast=False)
             web.main()
         else:
             from silently.demo import runner

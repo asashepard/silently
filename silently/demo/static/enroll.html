@@ -1,109 +1,1241 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Silently · Voice Setup</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Silently · Voice Training</title>
+<script>
+(() => {
+  try {
+    const qt = new URLSearchParams(location.search).get("theme");
+    if (qt === "dark" || qt === "light") localStorage.setItem("silently_setup_theme", qt);
+    const saved = localStorage.getItem("silently_setup_theme");
+    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = saved ? saved === "dark" : prefersDark;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  } catch {}
+})();
+</script>
 <style>
-  :root { color-scheme: dark; --bg: #16181c; --panel: #22252b; --line: #2f333a; --ink: #e8e8e8; --muted: #9aa0a6;
-          --blue: #2f6fd6; --good: #5fd38d; --warn: #f2b84b; --bad: #ff6b6b; }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
-         font: 18px system-ui, sans-serif; user-select: none; }
-  #top { display: flex; align-items: center; gap: 18px; padding: 14px 24px; color: var(--muted); flex-wrap: wrap; }
-  #steps { display: flex; gap: 8px; flex: 1; flex-wrap: wrap; }
-  .chip { padding: 6px 14px; border-radius: 999px; background: var(--panel); font-size: 15px; cursor: pointer; }
-  .chip.on { background: var(--blue); color: #fff; } .chip.past { color: var(--good); }
-  #meter { width: 120px; height: 10px; background: var(--panel); border-radius: 5px; overflow: hidden; }
-  #meterfill { height: 100%; width: 0; background: var(--good); transition: width .15s; }
-  #batt.low { color: var(--bad); font-weight: 600; }
-  #bar { height: 6px; background: var(--panel); } #fill { height: 100%; background: var(--blue); width: 0; }
-  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 6vw; gap: 22px; }
-  #sentence { font-size: clamp(28px, 4.4vw, 54px); line-height: 1.3; text-align: center; min-height: 2.6em;
-              display: flex; align-items: center; }
-  #note { min-height: 1.3em; font-size: 22px; text-align: center; color: var(--warn); max-width: 900px; }
-  #note.good { color: var(--good); } #note.bad { color: var(--bad); }
-  #panel { width: min(900px, 100%); }
-  .asr { background: var(--panel); border-radius: 12px; padding: 12px 18px; margin: 8px 0; font-size: 19px; }
-  .asr .said { color: var(--muted); font-size: 15px; } .asr .acc { float: right; font-weight: 600; }
-  #gauge { position: relative; height: 54px; background: var(--panel); border-radius: 12px; margin: 10px 0 4px; }
-  #gfill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 12px; background: var(--blue); transition: width .3s; }
-  #gline { position: absolute; top: -6px; bottom: -6px; width: 3px; background: var(--good); }
-  #gtext { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 18px; font-size: 22px; font-weight: 600; }
-  #glabels { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
-  #dots { display: flex; gap: 6px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
-  .dot { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
-         font-size: 12px; background: var(--panel); }
-  .dot.hit { background: #24573a; } .dot.near { background: #5a4a1f; }
-  #buttons { display: flex; gap: 16px; padding: 22px 24px; }
-  button { font: inherit; border: 0; border-radius: 14px; cursor: pointer; color: var(--ink); background: var(--panel); padding: 14px 22px; }
-  button:disabled { opacity: .35; cursor: default; }
-  #next { flex: 1; height: 26vh; font-size: 38px; background: var(--blue); color: #fff; }
-  #side { display: flex; flex-direction: column; gap: 12px; width: 200px; } #side button { flex: 1; }
-  #go { background: #2f8f57; color: #fff; font-size: 22px; padding: 18px 20px; white-space: nowrap; }
-  .overlay { position: fixed; inset: 0; background: var(--bg); display: none; flex-direction: column; align-items: center;
-             justify-content: center; gap: 26px; padding: 0 10vw; z-index: 5; text-align: center; }
-  .overlay ol { text-align: left; font-size: clamp(19px, 2.4vw, 28px); line-height: 1.55; margin: 0; }
-  .overlay h1 { margin: 0; } .overlay button { font-size: 30px; padding: 18px 64px; background: var(--blue); color: #fff; }
-  #err { position: fixed; left: 0; right: 0; bottom: 0; background: #5a1f1f; color: #fff; padding: 10px 24px; display: none; }
-  #small { color: var(--muted); font-size: 16px; text-align: center; }
+  :root {
+    --bg: #ffffff;
+    --surface: #f5f5f4;
+    --surface-2: #ececeb;
+    --hairline: #e6e6e4;
+    --ink: #0a0a0a;
+    --ink-soft: #5a5a57;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-text: #2563eb;
+    --good: #0f766e;
+    --good-solid: #0f766e;
+    --err: #dc2626;
+    --warn: #b45309;
+    --sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+    --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.12);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b0c0e;
+      --surface: #141518;
+      --surface-2: #1d1f26;
+      --hairline: #272930;
+      --ink: #f4f4f2;
+      --ink-soft: #a1a1aa;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-text: #60a5fa;
+      --good: #2dd4bf;
+      --good-solid: #0d9488;
+      --err: #f87171;
+      --warn: #fbbf24;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --shadow-md: 0 18px 44px rgba(0, 0, 0, 0.55);
+    }
+  }
+
+  [data-theme="dark"] {
+    --bg: #0b0c0e;
+    --surface: #141518;
+    --surface-2: #1d1f26;
+    --hairline: #272930;
+    --ink: #f4f4f2;
+    --ink-soft: #a1a1aa;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --accent-text: #60a5fa;
+    --good: #2dd4bf;
+    --good-solid: #0d9488;
+    --err: #f87171;
+    --warn: #fbbf24;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-md: 0 18px 44px rgba(0, 0, 0, 0.55);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 1rem / 1.5 var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  button, select, input, textarea { font-family: inherit; color: inherit; }
   .hidden { display: none !important; }
-  #back-setup { padding: 6px 14px; border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 15px;
-                text-decoration: none; border: 1px solid var(--line); white-space: nowrap;
-                transition: border-color 140ms ease, background-color 140ms ease; }
-  #back-setup:hover { border-color: var(--muted); background: var(--line); }
-  #milestone-cta { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 8px; text-align: center; }
-  #milestone-label { color: var(--good); font-size: 16px; font-weight: 500; }
-  #milestone-label:empty { display: none; }
-  .train-cta { background: #2f8f57; color: #fff; font-size: 21px; padding: 14px 28px; border-radius: 14px; font-weight: 600;
-               transition: filter 140ms ease, background-color 140ms ease, border-color 140ms ease; }
-  .train-cta:hover { filter: brightness(1.08); }
-  #milestone-cta.subtle .train-cta { background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-size: 15px;
-                                     font-weight: 500; padding: 9px 18px; border-radius: 999px; }
-  #milestone-cta.subtle .train-cta:hover { border-color: var(--muted); filter: none; background: var(--line); }
-  .brk-actions { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; align-items: center; }
-  .overlay button.train-cta { background: #2f8f57; color: #fff; font-size: 24px; padding: 18px 36px; }
-  .overlay-back { padding: 10px 20px; border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 16px;
-                  text-decoration: none; border: 1px solid var(--line); transition: color 140ms ease, border-color 140ms ease; }
-  .overlay-back:hover { color: var(--ink); border-color: var(--muted); }
-</style></head><body>
-<div id="intro" class="overlay"><h1 id="ititle"></h1><ol id="isteps"></ol>
-  <div class="brk-actions">
-    <button id="istart">Start</button>
-    <a id="intro-back" class="overlay-back hidden" href="http://127.0.0.1:8780/?desktop=1">&larr; Save &amp; back to Setup</a>
+
+  /* Header */
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: saturate(1.5) blur(14px);
+    -webkit-backdrop-filter: saturate(1.5) blur(14px);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .header-inner {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 0 1.25rem;
+    min-height: 3.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    flex-wrap: wrap;
+  }
+  .header-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+  }
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--ink);
+    text-decoration: none;
+    font: 500 0.8125rem / 1 var(--mono);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+  .wordmark svg { width: 1.05rem; height: 1.05rem; flex-shrink: 0; }
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--ink-soft);
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    padding: 0.35rem 0.65rem;
+    border-radius: 999px;
+    transition: color 140ms ease, background-color 140ms ease;
+    white-space: nowrap;
+  }
+  .back-link:hover { color: var(--ink); background: var(--surface); }
+
+  .header-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+  .header-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--ink-soft);
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 0.38rem 0.78rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+  }
+  .header-link:hover { color: var(--ink); background: var(--surface); }
+  .header-link.active {
+    color: var(--ink);
+    background: var(--surface);
+    border-color: var(--hairline);
+  }
+  .status-dot-sm {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--good);
+    display: inline-block;
+  }
+  .status-dot-sm.err { background: var(--err); }
+
+  .train-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.42rem 0.95rem;
+    border-radius: 999px;
+    border: 0;
+    background: var(--good-solid);
+    color: #ffffff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: filter 140ms ease, transform 100ms ease;
+  }
+  .train-pill:hover { filter: brightness(1.08); }
+  .train-pill:active { transform: translateY(1px); }
+
+  /* Main container */
+  .page {
+    flex: 1;
+    width: 100%;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 1.25rem 1.25rem 2.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  /* Studio customization & band health bar */
+  .studio-bar {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 0.95rem;
+    padding: 0.85rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    box-shadow: var(--shadow-sm);
+  }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.15rem;
+    flex-wrap: wrap;
+  }
+  .bar-row + .bar-row {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--hairline);
+  }
+  .ctrl-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .field-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    white-space: nowrap;
+  }
+  .select {
+    appearance: none;
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    border-radius: 0.55rem;
+    padding: 0.38rem 1.9rem 0.38rem 0.7rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--ink);
+    cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%),
+                      linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%);
+    background-position: calc(100% - 13px) 52%, calc(100% - 8px) 52%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    transition: border-color 140ms ease;
+  }
+  .select:hover, .select:focus-visible { border-color: var(--accent); outline: none; }
+
+  .btn-subtle {
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    border-radius: 0.55rem;
+    padding: 0.36rem 0.72rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--ink);
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease;
+    white-space: nowrap;
+  }
+  .btn-subtle:hover:not(:disabled) { border-color: var(--ink-soft); background: var(--surface-2); }
+  .btn-subtle:disabled { opacity: 0.4; cursor: default; }
+
+  /* Band health + live mic meter + inline sensitivity */
+  .health-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .health-pill.low {
+    border-color: color-mix(in srgb, var(--err) 45%, var(--hairline));
+    color: var(--err);
+  }
+  .health-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--good) 14%, transparent);
+    color: var(--good);
+  }
+  .health-badge.neutral {
+    background: var(--surface-2);
+    color: var(--ink-soft);
+  }
+
+  .meter-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex: 1 1 210px;
+    min-width: 170px;
+    max-width: 300px;
+  }
+  .meter-track {
+    position: relative;
+    flex: 1;
+    height: 11px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    overflow: hidden;
+  }
+  .meter-sweet {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 41%;
+    background: color-mix(in srgb, var(--good) 16%, transparent);
+    border-left: 1px dashed color-mix(in srgb, var(--good) 45%, transparent);
+    border-right: 1px dashed color-mix(in srgb, var(--good) 45%, transparent);
+    pointer-events: none;
+  }
+  .meter-rms {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--good);
+    transition: width 90ms linear, background-color 120ms ease;
+  }
+  .meter-rms.quiet { background: var(--ink-soft); opacity: 0.6; }
+  .meter-rms.clip { background: var(--err); }
+  .meter-peak {
+    position: absolute;
+    top: 1px;
+    bottom: 1px;
+    width: 2.5px;
+    left: 0%;
+    border-radius: 2px;
+    background: var(--ink);
+    opacity: 0;
+    transition: left 90ms linear, opacity 120ms ease;
+    pointer-events: none;
+  }
+  .clip-tag {
+    font: 700 0.7rem / 1 var(--mono);
+    letter-spacing: 0.05em;
+    padding: 0.22rem 0.45rem;
+    border-radius: 0.35rem;
+    background: var(--err);
+    color: #ffffff;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 100ms ease;
+  }
+  .clip-tag.on { opacity: 1; }
+
+  .gain-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+  .seg {
+    display: inline-flex;
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    border-radius: 0.55rem;
+    padding: 2px;
+  }
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 0.24rem 0.58rem;
+    border-radius: 0.4rem;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .seg button:hover { color: var(--ink); }
+  .seg button.active {
+    background: var(--surface-2);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .trim-group {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    border-radius: 0.55rem;
+    overflow: hidden;
+  }
+  .trim-btn {
+    border: 0;
+    background: transparent;
+    width: 28px;
+    height: 28px;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--ink);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 120ms ease;
+  }
+  .trim-btn:hover:not(:disabled) { background: var(--surface-2); }
+  .trim-btn:disabled { opacity: 0.35; cursor: default; }
+  .trim-val {
+    min-width: 4.4rem;
+    padding: 0 0.35rem;
+    text-align: center;
+    font: 500 0.8rem / 1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-soft);
+    white-space: nowrap;
+  }
+
+  /* Optional Diagnostics Drawer */
+  .drawer {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 0.95rem;
+    padding: 1rem 1.15rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+    box-shadow: var(--shadow-sm);
+  }
+  .drawer-card {
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    border-radius: 0.75rem;
+    padding: 0.9rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .drawer-card h3 {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .drawer-card p {
+    font-size: 0.84rem;
+    color: var(--ink-soft);
+    line-height: 1.45;
+  }
+  .drawer-acts {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    margin-top: 0.2rem;
+  }
+  .check-result {
+    font-size: 0.84rem;
+    font-weight: 500;
+    padding: 0.45rem 0.68rem;
+    border-radius: 0.55rem;
+    border: 1px solid var(--hairline);
+    background: var(--surface);
+  }
+  .check-result.ok {
+    color: var(--good);
+    border-color: color-mix(in srgb, var(--good) 40%, var(--hairline));
+    background: color-mix(in srgb, var(--good) 8%, var(--bg));
+  }
+  .check-result.warn {
+    color: var(--warn);
+    border-color: color-mix(in srgb, var(--warn) 40%, var(--hairline));
+    background: color-mix(in srgb, var(--warn) 8%, var(--bg));
+  }
+  .diag-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.25rem 0.9rem;
+    font-size: 0.82rem;
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .diag-list b { color: var(--ink); font-weight: 500; }
+
+  /* Non-blocking Milestone Banner */
+  .milestone-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    flex-wrap: wrap;
+    padding: 0.8rem 1rem;
+    border-radius: 0.85rem;
+    border: 1px solid color-mix(in srgb, var(--good) 35%, var(--hairline));
+    background: color-mix(in srgb, var(--good) 9%, var(--surface));
+  }
+  .milestone-text {
+    font-size: 0.92rem;
+    color: var(--ink);
+    line-height: 1.45;
+  }
+  .milestone-text strong { color: var(--good); font-weight: 600; }
+  .milestone-acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
+  /* Progress header */
+  .progress-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.15rem 0.1rem 0;
+  }
+  .progress-meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .progress-count {
+    font-size: 1rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .progress-count span {
+    font-weight: 400;
+    color: var(--ink-soft);
+    font-size: 0.88rem;
+  }
+  .progress-guide {
+    font-size: 0.82rem;
+    color: var(--ink-soft);
+  }
+  .progress-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width 220ms ease;
+  }
+
+  /* Spacious Prompt Card */
+  .prompt-card {
+    position: relative;
+    flex: 1;
+    min-height: clamp(230px, 34vh, 360px);
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 1.2rem;
+    padding: 1.15rem 1.5rem 1.75rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1rem;
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .live-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+    letter-spacing: 0.02em;
+  }
+  .live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--good);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 22%, transparent);
+  }
+  .live-chip.paused .live-dot {
+    background: var(--warn);
+    box-shadow: none;
+  }
+  .pack-badge {
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    padding: 0.16rem 0.62rem;
+  }
+
+  .sentence-stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0.75rem 1rem;
+    gap: 1rem;
+  }
+  #sentence {
+    font-size: clamp(26px, 3.8vw, 44px);
+    font-weight: 500;
+    line-height: 1.32;
+    letter-spacing: -0.015em;
+    max-width: 28ch;
+    color: var(--ink);
+    user-select: text;
+  }
+  .empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    justify-content: center;
+  }
+
+  /* Crisp PAUSED overlay inside prompt card */
+  .paused-cover {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 1.5rem;
+    gap: 0.75rem;
+  }
+  .paused-pill {
+    font: 700 0.78rem / 1 var(--mono);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    padding: 0.35rem 0.85rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--warn) 18%, var(--bg));
+    color: var(--warn);
+    border: 1px solid color-mix(in srgb, var(--warn) 38%, var(--hairline));
+  }
+  .paused-cover p {
+    max-width: 44ch;
+    font-size: 0.95rem;
+    color: var(--ink-soft);
+  }
+
+  /* Objective-only feedback strip */
+  .feedback-area {
+    min-height: 1.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    text-align: center;
+  }
+  .badge-obj {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.32rem 0.78rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    border: 1px solid var(--hairline);
+    background: var(--surface);
+    color: var(--ink-soft);
+  }
+  .badge-obj.warn {
+    color: var(--warn);
+    border-color: color-mix(in srgb, var(--warn) 42%, var(--hairline));
+    background: color-mix(in srgb, var(--warn) 10%, var(--bg));
+  }
+  .badge-obj.bad {
+    color: var(--err);
+    border-color: color-mix(in srgb, var(--err) 45%, var(--hairline));
+    background: color-mix(in srgb, var(--err) 10%, var(--bg));
+  }
+  .badge-obj.good {
+    color: var(--good);
+    border-color: color-mix(in srgb, var(--good) 40%, var(--hairline));
+    background: color-mix(in srgb, var(--good) 8%, var(--bg));
+  }
+
+  /* Opt-in silent contrast hint checkbox */
+  .optin-row {
+    display: flex;
+    justify-content: center;
+  }
+  .optin-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+    cursor: pointer;
+    user-select: none;
+  }
+  .optin-label input {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  /* Studio controls */
+  .controls-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .btn-primary {
+    width: 100%;
+    min-height: 4.1rem;
+    padding: 0.9rem 1.5rem;
+    border: 0;
+    border-radius: 0.95rem;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 1.2rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.7rem;
+    transition: background-color 130ms ease, transform 80ms ease, opacity 130ms ease;
+    box-shadow: var(--shadow-sm);
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-primary:active:not(:disabled) { transform: translateY(1px); }
+  .btn-primary:disabled { opacity: 0.4; cursor: default; }
+  .btn-primary.compact {
+    width: auto;
+    min-height: 2.55rem;
+    padding: 0.5rem 1.25rem;
+    font-size: 0.9375rem;
+    border-radius: 0.7rem;
+  }
+
+  .secondary-row {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .btn-sec {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 0.8rem;
+    padding: 0.72rem 0.75rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--ink);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+    white-space: nowrap;
+  }
+  .btn-sec:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: color-mix(in srgb, var(--ink-soft) 50%, var(--hairline));
+  }
+  .btn-sec:disabled { opacity: 0.38; cursor: default; }
+  .btn-sec.active {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+    color: var(--accent-text);
+  }
+  .btn-sec.paused-btn {
+    border-color: color-mix(in srgb, var(--warn) 48%, var(--hairline));
+    color: var(--warn);
+  }
+  kbd {
+    font: 600 0.72rem / 1 var(--mono);
+    padding: 0.18rem 0.42rem;
+    border-radius: 0.35rem;
+    border: 1px solid currentColor;
+    opacity: 0.65;
+  }
+
+  /* Optional Closed-Mouth Practice view (step === "shape") */
+  .practice-card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 1.2rem;
+    padding: 1.35rem 1.5rem 1.6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+  }
+  .practice-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .practice-head h2 {
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+  .gauge-track {
+    position: relative;
+    height: 44px;
+    border-radius: 0.75rem;
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    overflow: hidden;
+  }
+  .gauge-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0%;
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
+    transition: width 240ms ease, background-color 200ms ease;
+  }
+  .gauge-fill.strong { background: color-mix(in srgb, var(--good) 28%, transparent); }
+  .gauge-target {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--good);
+  }
+  .gauge-text {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    padding: 0 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.92rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .practice-dots {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .p-dot {
+    min-width: 2.3rem;
+    height: 2rem;
+    padding: 0 0.4rem;
+    border-radius: 0.5rem;
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font: 500 0.78rem / 1 var(--mono);
+    color: var(--ink-soft);
+  }
+  .p-dot.strong {
+    border-color: color-mix(in srgb, var(--good) 45%, var(--hairline));
+    color: var(--good);
+    background: color-mix(in srgb, var(--good) 10%, var(--bg));
+  }
+  .p-dot.good {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline));
+    color: var(--accent-text);
+  }
+
+  /* Custom Phrases Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(10, 12, 16, 0.58);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+  }
+  .modal-box {
+    width: min(620px, 100%);
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    border-radius: 1.1rem;
+    padding: 1.35rem 1.5rem;
+    box-shadow: var(--shadow-md);
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+  .modal-box h2 {
+    font-size: 1.15rem;
+    font-weight: 600;
+  }
+  .modal-box p {
+    font-size: 0.88rem;
+    color: var(--ink-soft);
+    line-height: 1.45;
+  }
+  .modal-textarea {
+    width: 100%;
+    min-height: 210px;
+    resize: vertical;
+    border: 1px solid var(--hairline);
+    border-radius: 0.75rem;
+    background: var(--surface);
+    color: var(--ink);
+    padding: 0.8rem 0.9rem;
+    font-size: 0.95rem;
+    line-height: 1.55;
+  }
+  .modal-textarea:focus { outline: none; border-color: var(--accent); }
+  .modal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .modal-count {
+    font-size: 0.84rem;
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .modal-acts {
+    display: inline-flex;
+    gap: 0.6rem;
+  }
+
+  /* Error banner */
+  #err-banner {
+    position: fixed;
+    left: 1rem;
+    right: 1rem;
+    bottom: 1rem;
+    max-width: 720px;
+    margin: 0 auto;
+    z-index: 30;
+    background: var(--err);
+    color: #ffffff;
+    padding: 0.75rem 1.05rem;
+    border-radius: 0.75rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    box-shadow: var(--shadow-md);
+  }
+
+  @media (max-width: 760px) {
+    .secondary-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .secondary-row #btn-play-last { grid-column: span 2; }
+    .prompt-card { padding: 1rem 1rem 1.35rem; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <a class="wordmark" id="wordmark-link" href="http://127.0.0.1:8780/">
+        <svg viewBox="0 0 328 328" shape-rendering="crispEdges" aria-hidden="true">
+          <path fill="currentColor" d="M0 0H68V63H43V164H68V265H43V328H0Z M285 0H328V328H260V265H285V164H260V63H285Z"/>
+        </svg>
+        <span>Silently</span>
+      </a>
+      <a class="back-link" id="back-setup" href="http://127.0.0.1:8780/">&larr; Back to Silently</a>
+    </div>
+    <div class="header-right">
+      <a class="train-pill hidden" id="btn-header-train" href="http://127.0.0.1:8780/">Save &amp; Train Model (0 saved) &rarr;</a>
+      <button type="button" class="header-link" id="btn-tools" aria-expanded="false" aria-controls="tools-drawer">
+        <span class="status-dot-sm hidden" id="tools-dot" aria-hidden="true"></span>
+        <span>Tools</span>
+      </button>
+      <button type="button" class="header-link" id="theme-btn">Dark</button>
+    </div>
+  </div>
+</header>
+
+<div class="page">
+  <!-- Top Customization & Band Health Bar -->
+  <section class="studio-bar" aria-label="Session settings and band health">
+    <div class="bar-row">
+      <div class="ctrl-group">
+        <label class="field-label" for="sel-style">Style</label>
+        <select class="select" id="sel-style">
+          <option value="whisper">Soft Whisper</option>
+          <option value="dysphonic">Dysphonic / Dysarthric</option>
+          <option value="silent">Closed-Mouth Silent</option>
+          <option value="custom">Custom</option>
+        </select>
+      </div>
+      <div class="ctrl-group">
+        <label class="field-label" for="sel-target">Target</label>
+        <select class="select" id="sel-target">
+          <option value="100">100 · Quick</option>
+          <option value="250">250 · Standard</option>
+          <option value="500">500 · Thorough</option>
+          <option value="1000">1,000 · Full</option>
+        </select>
+      </div>
+      <div class="ctrl-group">
+        <label class="field-label" for="sel-pack">Prompts</label>
+        <select class="select" id="sel-pack">
+          <option value="open">Everyday</option>
+          <option value="wild">General</option>
+          <option value="code">Technical</option>
+          <option value="custom">Custom phrases…</option>
+        </select>
+        <button type="button" class="btn-subtle hidden" id="btn-edit-custom">Edit phrases</button>
+      </div>
+    </div>
+
+    <div class="bar-row">
+      <div class="ctrl-group">
+        <span class="health-pill" id="batt-pill">
+          <span id="batt-text">Band connecting…</span>
+          <span class="health-badge neutral hidden" id="power-badge"></span>
+        </span>
+      </div>
+
+      <div class="meter-wrap" title="Live microphone level — green zone is the ideal recording range">
+        <span class="field-label">Mic</span>
+        <div class="meter-track" role="meter" aria-label="Live microphone level" aria-valuemin="-70" aria-valuemax="0" id="meter-aria">
+          <div class="meter-sweet"></div>
+          <div class="meter-rms" id="meter-rms"></div>
+          <div class="meter-peak" id="meter-peak"></div>
+        </div>
+        <span class="clip-tag" id="clip-tag">CLIP</span>
+      </div>
+
+      <div class="gain-controls" aria-label="Microphone sensitivity">
+        <span class="field-label">Sensitivity</span>
+        <div class="seg" role="group" aria-label="Sensitivity presets">
+          <button type="button" data-gain="62" title="+11.0 dB · higher sensitivity for quiet whispers">Quiet Whisper</button>
+          <button type="button" data-gain="40" title="0.0 dB · balanced sensitivity">Normal</button>
+          <button type="button" data-gain="22" title="-9.0 dB · lower sensitivity to prevent clipping">Loud Voice</button>
+        </div>
+        <div class="trim-group">
+          <button type="button" class="trim-btn" id="btn-gain-down" aria-label="Lower sensitivity">&minus;</button>
+          <span class="trim-val" id="gain-val">0.0 dB</span>
+          <button type="button" class="trim-btn" id="btn-gain-up" aria-label="Raise sensitivity">+</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Optional Diagnostics Drawer -->
+  <section class="drawer hidden" id="tools-drawer" aria-label="Optional diagnostics and tools">
+    <div class="drawer-card">
+      <h3>3-second quiet check</h3>
+      <p>Optional hardware check to verify signal pickup, Bluetooth stability, and local file saving.</p>
+      <div class="drawer-acts">
+        <button type="button" class="btn-subtle" id="btn-run-check">Run 3-second quiet check</button>
+      </div>
+      <div class="check-result hidden" id="check-result"></div>
+    </div>
+
+    <div class="drawer-card hidden" id="drawer-silent-practice">
+      <h3>Closed-mouth technique practice</h3>
+      <p>Optional warm-up to explore vowel and consonant contrast with your lips closed before recording.</p>
+      <div class="drawer-acts">
+        <button type="button" class="btn-subtle" id="btn-open-practice">Open closed-mouth practice &rarr;</button>
+      </div>
+    </div>
+
+    <div class="drawer-card">
+      <h3>Band status</h3>
+      <div class="diag-list" id="diag-list">
+        <span>Connection</span><b id="diag-link">&ndash;</b>
+        <span>Battery</span><b id="diag-batt">&ndash;</b>
+        <span>Microphone</span><b id="diag-pdm">&ndash;</b>
+        <span>Total saved</span><b id="diag-total">0 sentences</b>
+      </div>
+    </div>
+  </section>
+
+  <!-- Non-blocking Milestone Toast -->
+  <section class="milestone-banner hidden" id="milestone-banner" role="status" aria-live="polite">
+    <div class="milestone-text" id="milestone-text"></div>
+    <div class="milestone-acts">
+      <a class="train-pill" id="milestone-train" href="http://127.0.0.1:8780/">Save &amp; Train Model &rarr;</a>
+      <button type="button" class="btn-subtle" id="milestone-dismiss">Dismiss</button>
+    </div>
+  </section>
+
+  <!-- Recording Studio Main View -->
+  <main id="studio-view" style="display:flex;flex-direction:column;gap:1rem;flex:1;">
+    <section class="progress-section">
+      <div class="progress-meta">
+        <div class="progress-count" id="progress-count">0 / 250 saved</div>
+        <div class="progress-guide">100 quick preview &middot; 250 good &middot; 500+ best</div>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+    </section>
+
+    <section class="prompt-card" aria-live="polite">
+      <div class="card-top">
+        <span class="live-chip" id="live-chip">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="live-chip-text">Ready</span>
+        </span>
+        <span class="pack-badge" id="pack-badge">Everyday</span>
+      </div>
+
+      <div class="sentence-stage">
+        <div id="sentence">Connecting to your band&hellip;</div>
+        <div class="empty-actions hidden" id="empty-actions"></div>
+      </div>
+
+      <div class="feedback-area" id="feedback-area"></div>
+
+      <div class="paused-cover hidden" id="paused-cover">
+        <span class="paused-pill">Paused</span>
+        <p>Take your time &mdash; talk, cough, or rest freely. Nothing is being recorded into your next sentence.</p>
+        <button type="button" class="btn-primary compact" id="btn-cover-resume">Resume <kbd>P</kbd></button>
+      </div>
+    </section>
+
+    <div class="optin-row hidden" id="silent-hints-row">
+      <label class="optin-label">
+        <input type="checkbox" id="chk-closed-hints">
+        <span>Show closed-mouth contrast hints</span>
+      </label>
+    </div>
+
+    <section class="controls-wrap">
+      <button type="button" class="btn-primary" id="btn-next">
+        <span>Next sentence</span>
+        <kbd>Space</kbd>
+      </button>
+      <div class="secondary-row">
+        <button type="button" class="btn-sec" id="btn-redo">Redo <kbd>R</kbd></button>
+        <button type="button" class="btn-sec" id="btn-undo">Back <kbd>B</kbd></button>
+        <button type="button" class="btn-sec" id="btn-skip">Skip <kbd>S</kbd></button>
+        <button type="button" class="btn-sec" id="btn-pause">Pause <kbd>P</kbd></button>
+        <button type="button" class="btn-sec" id="btn-play-last" disabled>Play last take</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Optional Closed-Mouth Practice View (only when user opens it from Tools in silent mode) -->
+  <section class="practice-card hidden" id="practice-view" aria-label="Closed-mouth technique practice">
+    <div class="practice-head">
+      <div>
+        <h2>Closed-Mouth Technique Practice (Optional)</h2>
+        <p style="font-size:0.86rem;color:var(--ink-soft);margin-top:0.2rem">Explore vowel and consonant contrast with lips closed. Return to recording anytime.</p>
+      </div>
+      <button type="button" class="btn-subtle" id="btn-leave-practice">&larr; Back to Recording Studio</button>
+    </div>
+
+    <div class="sentence-stage" style="min-height:140px;background:var(--bg);border:1px solid var(--hairline);border-radius:0.95rem;">
+      <div id="practice-sentence" style="font-size:clamp(24px,3.4vw,38px);font-weight:500;line-height:1.3;">&hellip;</div>
+    </div>
+
+    <div class="gauge-track">
+      <div class="gauge-fill" id="practice-fill"></div>
+      <div class="gauge-target" id="practice-target"></div>
+      <div class="gauge-text">
+        <span id="practice-label">Recent average: &ndash;</span>
+        <span id="practice-last"></span>
+      </div>
+    </div>
+
+    <div class="practice-dots" id="practice-dots"></div>
+    <div class="feedback-area" id="practice-feedback"></div>
+
+    <div class="controls-wrap">
+      <button type="button" class="btn-primary" id="btn-practice-next">Next sentence <kbd>Space</kbd></button>
+      <div style="display:flex;gap:0.6rem;justify-content:center;flex-wrap:wrap;">
+        <button type="button" class="btn-sec" id="btn-practice-redo">Redo <kbd>R</kbd></button>
+        <button type="button" class="btn-sec" id="btn-practice-done">Start recording sentences &rarr;</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Custom Phrases Modal -->
+<div class="modal-backdrop hidden" id="custom-modal" role="dialog" aria-modal="true" aria-labelledby="custom-modal-title">
+  <div class="modal-box">
+    <h2 id="custom-modal-title">Custom phrases</h2>
+    <p>Paste or type the sentences you want to record, one per line. Great for personalized phrases, specialized terminology, or clinical word lists.</p>
+    <textarea class="modal-textarea" id="custom-textarea" placeholder="Good morning, how can I help you today?&#10;Please repeat that more slowly.&#10;I need a moment to catch my breath."></textarea>
+    <div class="modal-foot">
+      <span class="modal-count" id="custom-count">0 phrases</span>
+      <div class="modal-acts">
+        <button type="button" class="btn-subtle" id="btn-custom-cancel">Cancel</button>
+        <button type="button" class="btn-primary compact" id="btn-custom-save">Save &amp; use phrases</button>
+      </div>
+    </div>
   </div>
 </div>
-<div id="brk" class="overlay"><h1>Break time</h1>
-  <div style="font-size:26px;line-height:1.5" id="brktext"></div>
-  <div class="brk-actions">
-    <button id="brkgo">I'm back: continue</button>
-    <button id="brk-train" class="train-cta hidden">Back to Setup &amp; Train Model &rarr;</button>
-    <a id="brk-back" class="overlay-back hidden" href="http://127.0.0.1:8780/?desktop=1">&larr; Save &amp; back to Setup</a>
-  </div>
-</div>
-<div id="top">
-  <a id="back-setup" class="hidden" href="http://127.0.0.1:8780/?desktop=1">&larr; Setup</a>
-  <div id="steps"></div>
-  <span>band</span><div id="meter"><div id="meterfill"></div></div>
-  <span id="batt"></span>
-</div>
-<div id="bar"><div id="fill"></div></div>
-<main>
-  <div id="sentence">connecting…</div>
-  <div id="note"></div>
-  <div id="panel"></div>
-  <div id="milestone-cta" class="hidden">
-    <div id="milestone-label"></div>
-    <button id="btn-back-train" class="train-cta">Back to Setup &amp; Train Model &rarr;</button>
-  </div>
-  <div id="small"></div>
-</main>
-<div id="buttons">
-  <button id="next">Next &rarr;</button>
-  <div id="side">
-    <button id="redo">Say again (R)</button>
-    <button id="undo">Back one (B)</button>
-    <button id="go">Continue &rarr;</button>
-  </div>
-</div>
-<div id="err"></div>
+
+<div id="err-banner" class="hidden" role="alert"></div>
+
 <script>
 const $ = (id) => document.getElementById(id);
 const _qs = new URLSearchParams(location.search);
@@ -114,224 +1246,740 @@ const _rawSetupPort = _qs.get("setup_port");
 if (_rawSetupPort && /^\d+$/.test(_rawSetupPort)) {
   try { sessionStorage.setItem("silently_setup_port", _rawSetupPort); } catch {}
 }
-const DESKTOP = _qs.get("desktop") === "1" || (() => { try { return sessionStorage.getItem("silently_desktop") === "1"; } catch { return false; } })();
+const DESKTOP = _qs.get("desktop") === "1" || (() => {
+  try { return sessionStorage.getItem("silently_desktop") === "1"; } catch { return false; }
+})();
+
+function currentTheme() {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
 function setupHubUrl() {
   let port = _qs.get("setup_port");
   if (!port || !/^\d+$/.test(port)) {
     try { port = sessionStorage.getItem("silently_setup_port") || ""; } catch { port = ""; }
   }
   if (!port || !/^\d+$/.test(port)) port = "8780";
-  return `http://127.0.0.1:${port}/${DESKTOP ? "?desktop=1" : ""}`;
+  const params = new URLSearchParams();
+  if (DESKTOP) params.set("desktop", "1");
+  params.set("theme", currentTheme());
+  return `http://127.0.0.1:${port}/?${params.toString()}`;
 }
-if (DESKTOP) {
-  $("back-setup").href = setupHubUrl();
-  $("intro-back").href = setupHubUrl();
-  $("brk-back").href = setupHubUrl();
-  $("back-setup").classList.remove("hidden");
-  $("intro-back").classList.remove("hidden");
+
+function syncHubLinks() {
+  const url = setupHubUrl();
+  $("wordmark-link").href = url;
+  $("back-setup").href = url;
+  $("btn-header-train").href = url;
+  $("milestone-train").href = url;
+  const emptyTrain = $("btn-empty-train");
+  if (emptyTrain) emptyTrain.href = url;
 }
-const goSetupTrain = () => { location.href = setupHubUrl(); };
-$("btn-back-train").onclick = goSetupTrain;
-$("brk-train").onclick = goSetupTrain;
-const NAMES = {check: "Band check", voice: "1 · Voice", whisper: "2 · Whisper", shape: "3 · Shape", record: "4 · The 1,000", extra: "Bonus", done: "Done"};
-const ORDER = ["check", "voice", "whisper", "shape", "record", "extra", "done"];
-const NEXT = {check: "voice", voice: "whisper", whisper: "shape", shape: "record", record: "done", extra: "done"};
-let S = null, busy = false, introFor = null, counting = "";
+
+// Theme sync matching setup.html ("silently_setup_theme")
+function initTheme() {
+  const qt = _qs.get("theme");
+  if (qt === "dark" || qt === "light") {
+    try { localStorage.setItem("silently_setup_theme", qt); } catch {}
+  }
+  let saved = null;
+  try { saved = localStorage.getItem("silently_setup_theme"); } catch {}
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = saved ? saved === "dark" : prefersDark;
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  $("theme-btn").textContent = dark ? "Light" : "Dark";
+  syncHubLinks();
+}
+function toggleTheme() {
+  const isDark = document.documentElement.dataset.theme === "dark";
+  const next = isDark ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("silently_setup_theme", next); } catch {}
+  $("theme-btn").textContent = next === "dark" ? "Light" : "Dark";
+  syncHubLinks();
+}
+initTheme();
+$("theme-btn").addEventListener("click", toggleTheme);
+
+const PACK_LABELS = { open: "Everyday", wild: "General", code: "Technical", custom: "Custom phrases" };
+const GAIN_PRESETS = [62, 40, 22];
+
+let S = null;
+let currentGain = 40;
+let busy = false;
+let checkRunning = false;
+let autoEnteredRecord = false;
+let dismissedMilestone = 0;
+let prevPackBeforeModal = "open";
+let lastAudio = null;
+let playingAudio = false;
+let meterInFlight = false;
+let lastSyncedConfig = { style: null, target: null, pack: null };
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
 
 function friendlyError(raw) {
   const s = String(raw || "").trim();
   if (!s) return "";
   if (/lost the band|disconnect|ble|port|timeout|timed out|eof|broken pipe|serial/i.test(s)) {
-    return "Band disconnected. Switch the band off and back on, then reopen Voice Setup.";
-  }
-  if (/soniox|stt|urlopen|connection|network|getaddrinfo|name or service/i.test(s)) {
-    return "Could not reach online speech check. Check your internet connection or continue to silent speech.";
+    return "Band disconnected. Turn the band off and back on, then return to Silently to reconnect.";
   }
   return s;
 }
 
-async function call(path, method = "POST") {
-  if (busy && method === "POST") return;
+function showError(msg) {
+  const text = friendlyError(msg);
+  $("err-banner").textContent = text;
+  $("err-banner").classList.toggle("hidden", !text);
+}
+
+async function api(path, method = "POST", body = null) {
+  if (method === "POST" && busy) return null;
   if (method === "POST") busy = true;
   try {
     const opts = method === "POST"
-      ? { method, headers: { "Content-Type": "application/json" }, body: "{}" }
-      : { method };
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }
+      : { method: "GET", cache: "no-store" };
     const r = await fetch(path, opts);
     const data = await r.json();
     if (!r.ok) {
-      $("err").style.display = "block";
-      $("err").textContent = friendlyError(data.error || ("HTTP " + r.status));
-    } else {
-      S = data;
-      render();
+      showError(data.error || ("HTTP " + r.status));
+      return null;
     }
+    showError(data.error || "");
+    S = data;
+    // Land directly in Recording Studio if an older saved state was on a legacy gate step
+    if (!autoEnteredRecord && ["check", "voice", "whisper"].includes(S.step)) {
+      autoEnteredRecord = true;
+      if (method === "POST") busy = false;
+      return await api("/goto", "POST", { step: "record" });
+    }
+    autoEnteredRecord = true;
+    render();
+    return data;
   } catch (e) {
-    $("err").style.display = "block";
-    $("err").textContent = DESKTOP
-      ? "Voice setup paused or closed. Return to Setup to reconnect."
-      : "Lost the session program (is enroll.py still running?)";
+    showError(DESKTOP
+      ? "Voice Training paused or closed. Return to Silently to reconnect."
+      : "Lost connection to the Voice Training session.");
+    return null;
+  } finally {
+    if (method === "POST") busy = false;
   }
-  if (method === "POST") busy = false;
 }
-const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
+
+// Canonical battery + power pill (NEVER linear mV math, NEVER raw voltage as primary text, suppress red when vbus === true)
+function renderBandHealth(band, fallbackBattery) {
+  const b = band || {};
+  const rawPct = b.battery !== undefined && b.battery !== null ? b.battery : fallbackBattery;
+  const pctNum = (rawPct !== undefined && rawPct !== null && rawPct !== "" && Number.isFinite(Number(rawPct)))
+    ? Math.max(0, Math.min(100, Math.round(Number(rawPct))))
+    : null;
+  const vbus = b.vbus === true;
+  const chg = b.chg === true || b.power_state === "charging";
+  const isFull = b.power_state === "usb_full" || b.power_state === "full";
+  const isUsb = vbus || b.link === "usb" || b.power_state === "usb" || b.power_state === "usb_full";
+
+  const pill = $("batt-pill");
+  const battText = $("batt-text");
+  const pBadge = $("power-badge");
+
+  if (pctNum !== null) {
+    battText.textContent = `Battery ${pctNum}%`;
+  } else {
+    battText.textContent = b.link === "usb" ? "Band on USB" : "Band connected";
+  }
+
+  let badgeLabel = "";
+  let badgeNeutral = false;
+  if (chg) {
+    badgeLabel = "Charging";
+  } else if (isFull && isUsb) {
+    badgeLabel = "USB · Full";
+  } else if (isUsb) {
+    badgeLabel = "USB";
+  } else if (b.link === "ble") {
+    badgeLabel = "Bluetooth";
+    badgeNeutral = true;
+  }
+
+  pBadge.textContent = badgeLabel;
+  pBadge.className = "health-badge" + (badgeNeutral ? " neutral" : "") + (badgeLabel ? "" : " hidden");
+
+  // Suppress low-battery warning whenever vbus === true or charging
+  const isLow = pctNum !== null && pctNum < 20 && !isUsb && !chg;
+  pill.classList.toggle("low", isLow);
+
+  // Update diagnostics drawer band fields
+  $("diag-link").textContent = b.link === "usb" ? "USB" : b.link === "ble" ? "Bluetooth" : "Connected";
+  $("diag-batt").textContent = pctNum !== null
+    ? `${pctNum}%${chg ? " (Charging)" : isUsb ? " (USB)" : ""}`
+    : (isUsb ? "USB power" : "Available");
+  const pdmErr = b.pdm === "err";
+  $("diag-pdm").textContent = pdmErr ? "Band microphone sensor error — restart your band" : "OK";
+  $("diag-pdm").style.color = pdmErr ? "var(--err)" : "var(--good)";
+
+  const dot = $("tools-dot");
+  if (pdmErr) {
+    dot.className = "status-dot-sm err";
+  } else if (S && S.check && S.check.ok) {
+    dot.className = "status-dot-sm";
+  } else {
+    dot.className = "status-dot-sm hidden";
+  }
+}
+
+function formatGainDb(g) {
+  const db = (Number(g) - 40) * 0.5;
+  return (db > 0 ? "+" : "") + db.toFixed(1) + " dB";
+}
+
+function renderGain(gainVal) {
+  const g = Math.max(0, Math.min(80, Math.round(Number(gainVal ?? 40))));
+  currentGain = g;
+  $("gain-val").textContent = formatGainDb(g);
+  $("btn-gain-down").disabled = g <= 0;
+  $("btn-gain-up").disabled = g >= 80;
+  for (const btn of document.querySelectorAll(".seg button[data-gain]")) {
+    const preset = Number(btn.dataset.gain);
+    btn.classList.toggle("active", Math.abs(g - preset) <= 5);
+  }
+}
+
+function dbfsToPct(db) {
+  const v = Number(db);
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(0, Math.min(100, ((v + 70) / 70) * 100));
+}
+
+function renderMeter(m) {
+  if (!m) return;
+  const rmsPct = dbfsToPct(m.rms_dbfs);
+  const peakPct = dbfsToPct(m.peak_dbfs);
+  const clipped = Boolean(m.clipped || Number(m.peak_dbfs) > -1.0);
+
+  const rmsEl = $("meter-rms");
+  rmsEl.style.width = rmsPct.toFixed(1) + "%";
+  rmsEl.classList.toggle("clip", clipped);
+  rmsEl.classList.toggle("quiet", !clipped && rmsPct < 22);
+
+  const peakEl = $("meter-peak");
+  peakEl.style.left = Math.min(99, peakPct).toFixed(1) + "%";
+  peakEl.style.opacity = peakPct > 4 ? "0.75" : "0";
+
+  $("clip-tag").classList.toggle("on", clipped);
+  $("meter-aria").setAttribute("aria-valuenow", String(Math.round(Number(m.rms_dbfs) || -70)));
+
+  if (m.band) renderBandHealth(m.band, m.band.battery);
+  if (m.gain !== undefined && m.gain !== null && !busy) renderGain(m.gain);
+}
+
+async function pollMeter() {
+  if (meterInFlight) return;
+  meterInFlight = true;
+  try {
+    const r = await fetch("/meter", { cache: "no-store" });
+    if (r.ok) {
+      const m = await r.json();
+      renderMeter(m);
+    }
+  } catch {}
+  meterInFlight = false;
+}
+
+function stopPlayback() {
+  if (lastAudio) {
+    try { lastAudio.pause(); lastAudio.currentTime = 0; } catch {}
+    lastAudio = null;
+  }
+  playingAudio = false;
+  updatePlayButton();
+}
+
+function updatePlayButton() {
+  const btn = $("btn-play-last");
+  const hasWav = Boolean(S && S.has_last_wav);
+  btn.disabled = !hasWav;
+  btn.classList.toggle("active", playingAudio);
+  btn.textContent = playingAudio ? "Stop playback" : "Play last take";
+}
+
+function togglePlayLast() {
+  if (playingAudio) {
+    stopPlayback();
+    return;
+  }
+  if (!S || !S.has_last_wav) return;
+  stopPlayback();
+  const audio = new Audio(`/last.wav?t=${Date.now()}`);
+  lastAudio = audio;
+  playingAudio = true;
+  updatePlayButton();
+  audio.addEventListener("ended", () => {
+    if (lastAudio === audio) stopPlayback();
+  });
+  audio.addEventListener("error", () => {
+    if (lastAudio === audio) {
+      stopPlayback();
+      showError("Could not play back the last recording.");
+    }
+  });
+  audio.play().catch(() => {
+    if (lastAudio === audio) stopPlayback();
+  });
+}
+
+function buildFeedbackHtml(s) {
+  const badges = [];
+  const q = s.last_quality;
+  const bandPdmErr = s.band && s.band.pdm === "err";
+  const showQuality = s.kind === "bad" || s.kind === "warn";
+
+  if (bandPdmErr || (showQuality && q && q.pdm_err)) {
+    badges.push(`<span class="badge-obj bad">Band microphone sensor error &mdash; restart your band</span>`);
+  }
+  if (showQuality && q) {
+    if (q.clipped) badges.push(`<span class="badge-obj warn">Clipped &mdash; tap &minus; to lower sensitivity</span>`);
+    if (q.dropped) badges.push(`<span class="badge-obj warn">Bluetooth dropped audio &mdash; try Redo</span>`);
+    if (q.silent) badges.push(`<span class="badge-obj warn">Very quiet &mdash; check band fit or raise sensitivity</span>`);
+  }
+
+  if (!badges.length && s.note) {
+    const isContrast = /^signal contrast/i.test(s.note);
+    badges.push(`<span class="badge-obj${isContrast ? " good" : ""}">${esc(s.note)}</span>`);
+  }
+  return badges.join("");
+}
+
+function renderCheckResult(c) {
+  const el = $("check-result");
+  if (!c) {
+    el.classList.add("hidden");
+    return;
+  }
+  el.classList.remove("hidden");
+  if (c.ok) {
+    el.className = "check-result ok";
+    const floorText = Number.isFinite(Number(c.rms)) ? ` · Quiet floor: good (${Math.round(Number(c.rms))} dB)` : "";
+    el.textContent = `Signal clear · Band ready${floorText}`;
+  } else {
+    el.className = "check-result warn";
+    const probs = Array.isArray(c.problems) && c.problems.length ? c.problems.join("; ") : "Check band connection and try again.";
+    el.textContent = probs;
+  }
+}
+
+function renderPractice(s) {
+  const g = s.shape || {};
+  const avg = g.avg;
+  const [lo, hi] = Array.isArray(g.range) ? g.range : [2.0, 6.0];
+  const pct = (v) => Math.max(0, Math.min(100, ((v - lo) / Math.max(0.1, hi - lo)) * 100));
+
+  $("practice-sentence").textContent = s.sentence || "Ready";
+  const fill = $("practice-fill");
+  const avgVal = avg ? avg.shape : null;
+  fill.style.width = avgVal !== null ? pct(avgVal).toFixed(1) + "%" : "0%";
+  fill.classList.toggle("strong", avgVal !== null && avgVal >= (g.target || 3.9));
+  $("practice-target").style.left = pct(g.target || 3.9).toFixed(1) + "%";
+
+  const tier = (v) => v >= (g.target || 3.9) ? "Strong contrast" : v >= (g.low || 3.5) ? "Good" : "Light";
+  $("practice-label").textContent = avgVal !== null
+    ? `Recent average: ${avgVal.toFixed(1)} · ${tier(avgVal)}`
+    : "Recent average appears after your first sentence";
+  const last = g.last;
+  $("practice-last").textContent = last && !last.guard
+    ? `Last: ${last.shape.toFixed(1)} (${tier(last.shape)})`
+    : "";
+
+  const recent = Array.isArray(g.recent) ? g.recent : [];
+  $("practice-dots").innerHTML = recent.map((v) => {
+    const cls = v >= (g.target || 3.9) ? "strong" : v >= (g.low || 3.5) ? "good" : "";
+    return `<span class="p-dot ${cls}">${Number(v).toFixed(1)}</span>`;
+  }).join("");
+
+  let fb = "";
+  if (last && last.guard === "nothing") {
+    fb = `<span class="badge-obj warn">Very quiet &mdash; check band fit or raise sensitivity</span>`;
+  } else if (last && !last.band_ok) {
+    fb = `<span class="badge-obj warn">Low signal level &mdash; check band fit or raise sensitivity</span>`;
+  } else if (avgVal !== null) {
+    const label = tier(avgVal);
+    fb = `<span class="badge-obj ${label === "Strong contrast" ? "good" : ""}">${label}</span>`;
+  }
+  $("practice-feedback").innerHTML = fb;
+}
 
 function render() {
-  const s = S, step = s.step;
-  const errMsg = friendlyError(s.error);
-  $("err").style.display = errMsg ? "block" : "none"; $("err").textContent = errMsg;
-  $("steps").innerHTML = ORDER.filter((k) => k !== "done" && (k !== "extra" || step === "extra" || step === "done"))
-    .map((k) => `<span class="chip ${k === step ? "on" : ORDER.indexOf(k) < ORDER.indexOf(step) ? "past" : ""}" data-k="${k}">${NAMES[k]}</span>`).join("");
-  for (const c of document.querySelectorAll("#steps .chip")) c.onclick = () => { if (c.dataset.k !== step) call("/goto?step=" + c.dataset.k); };
-  $("meterfill").style.width = Math.max(0, Math.min(100, s.level * 3)) + "%";
-  let battText = "";
-  let battLow = false;
-  if (s.battery !== undefined && s.battery !== null && s.battery !== "") {
-    const bStr = String(s.battery).trim();
-    const bNum = Number(bStr.replace("%", ""));
-    battText = `Battery ${bStr.endsWith("%") ? bStr : bStr + "%"}`;
-    battLow = Number.isFinite(bNum) && bNum < 20;
-  } else if (s.batt_mv) {
-    const pct = Math.max(0, Math.min(100, Math.round((s.batt_mv - 3300) / 9)));
-    battText = `Battery ${pct}% (${(s.batt_mv / 1000).toFixed(2)} V)`;
-    battLow = s.batt_mv < s.low_batt;
-  }
-  $("batt").textContent = battText;
-  $("batt").className = battLow ? "low" : "";
-  if (s.intro.length && introFor !== step) {  // each step opens with its instructions
-    introFor = step;
-    $("ititle").textContent = NAMES[step];
-    $("isteps").innerHTML = s.intro.map((x) => `<li>${esc(x)}</li>`).join("");
-    $("intro").style.display = "flex";
-  }
-  $("brk").style.display = s.break_due ? "flex" : "none";
-  if (s.break_due) {
-    const milestoneNote = (DESKTOP && step === "record" && s.n === 500)
-      ? "<strong>Halfway there (500 of 1,000).</strong><br>"
-      : "";
-    $("brktext").innerHTML = `${milestoneNote}${s.n} done. Stand up, stretch, drink some water: about 3 minutes.<br>Before you start again: band snug, same spot.`;
-  }
-  const showBrkTrain = !!(DESKTOP && s.break_due && step === "record" && s.n >= 250);
-  $("brk-train").classList.toggle("hidden", !showBrkTrain);
-  $("brk-back").classList.toggle("hidden", !(DESKTOP && s.break_due && !showBrkTrain));
-  $("note").textContent = s.note || "";
-  $("note").className = s.kind === "good" ? "good" : "";  // (hints stay amber: suggestions, not errors)
-  $("fill").style.width = s.total ? (100 * (s.n ?? (s.asr || []).length) / s.total) + "%" : "0";
-  $("undo").style.display = ["record", "extra"].includes(step) ? "" : "none";
-  $("undo").disabled = !s.can_undo;
-  $("redo").style.display = ["voice", "whisper", "shape", "record", "extra"].includes(step) ? "" : "none";
-  $("small").textContent = "";
-  const recording = s.sentence !== null && step !== "check" && step !== "done";
-  $("next").style.display = step === "check" ? "none" : "";
-  $("next").disabled = !recording;
-  $("go").textContent = "Continue →"; $("go").style.display = "none";
-  const panel = $("panel");
+  if (!S) return;
+  const s = S;
+  const step = s.step || "record";
 
-  if (step === "check") {
-    $("next").style.display = "none";
-    const c = s.check;
-    $("sentence").textContent = counting ? counting : c && c.ok ? "The band is working." : "Sit still, mouth closed.";
-    panel.innerHTML = counting ? "" : `<div style="text-align:center"><button id="chk" style="font-size:28px;padding:18px 48px;background:var(--blue);color:#fff">${c ? "Check again" : "Start check"}</button></div>`
-      + (c && !counting ? `<div class="asr" style="text-align:center">${c.ok ? "✓ Audio arriving, nothing dropped, test file saved and read back."
-          : "✗ " + c.problems.map(esc).join("; ")}<div class="said">quiet level ${c.rms.toFixed(0)} dBFS${c.batt_mv ? " · battery " + (c.batt_mv / 1000).toFixed(2) + " V" : ""}</div></div>` : "");
-    const b = $("chk"); if (b) b.onclick = runCheck;
-    if (c && c.ok) $("go").style.display = "";
-  } else if (step === "voice" || step === "whisper") {
-    $("sentence").textContent = s.sentence ?? (step === "voice" ? "Done. Here's what it heard:" : "Done. Here's what it heard:");
-    panel.innerHTML = (s.asr || []).map((a) => {
-      const failed = typeof a.heard === "string" && a.heard.startsWith("[Soniox failed:");
-      const body = a.heard === null
-        ? "<i>listening…</i>"
-        : failed
-          ? '<span style="color:var(--warn)">Could not reach speech check (you can still continue).</span>'
-          : esc(a.heard);
-      return `<div class="asr"><span class="acc">${a.acc === null ? (a.heard === null ? "…" : "") : Math.round(a.acc * 100) + "%"}</span>
-       ${body}<div class="said">said: ${esc(a.prompt)}</div></div>`;
-    }).join("");
-    if (s.sentence === null) { $("go").style.display = ""; $("small").textContent = "Click the step name above to do it again."; }
-  } else if (step === "shape") {
-    const g = s.shape, avg = g.avg, [lo, hi] = g.range, pct = (v) => 100 * Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
-    $("sentence").textContent = s.sentence;
-    const last = g.last;
-    panel.innerHTML = `<div id="gauge"><div id="gfill" style="width:${avg ? pct(avg.shape) : 0}%;background:${avg && avg.shape >= g.target ? "#2f8f57" : "var(--blue)"}"></div>
-        <div id="gline" style="left:${pct(g.target)}%"></div>
-        <div id="gtext">${avg ? `Your average: ${avg.shape.toFixed(1)}` : "Your average shows here"}${last ? `<span style="margin-left:auto;font-weight:400">this one: ${last.guard ? "—" : last.shape.toFixed(1)}</span>` : ""}</div></div>
-      <div id="glabels"><span>${lo}</span><span style="color:var(--good)">target ${g.target}</span><span>${hi}</span></div>
-      <div id="dots">${g.recent.map((v) => `<div class="dot ${v >= g.target ? "hit" : v >= g.low ? "near" : ""}">${v.toFixed(1)}</div>`).join("")}</div>`;
-    if (g.passed) { $("go").style.display = ""; $("small").textContent = "Around the line. Keep practicing as long as you like, or continue."; }
-    else if (g.takes >= g.min_takes) { $("go").style.display = ""; }
-    else $("small").textContent = `${g.takes} of ${g.min_takes} practice sentences (average over your last 5)`;
-  } else if (step === "record" || step === "extra") {
-    $("sentence").textContent = s.sentence ?? "All done. Thank you!";
-    panel.innerHTML = `<div style="text-align:center;font-size:22px;color:var(--muted)">${s.n} of ${s.total}</div>`;
-    if (s.recent_shape !== null) $("small").innerHTML = `Shape, last 20: <b style="color:${s.recent_shape >= s.target ? "var(--good)" : s.recent_shape >= s.low ? "var(--warn)" : "var(--bad)"}">${s.recent_shape.toFixed(1)}</b>`
-      + (s.recent_shape < s.low ? " · if you like, try a little more air and more distinct sounds" : "");
-    if (s.sentence === null) { $("go").style.display = ""; $("go").textContent = step === "record" ? "Finish →" : "Finish →"; }
-    if (step === "record" && s.sentence === null) {
-      panel.innerHTML += `<div style="text-align:center;margin-top:18px"><button id="more" style="font-size:22px">Keep going: bonus sentences</button></div>`;
-      $("more").onclick = () => call("/goto?step=extra");
+  // Sync selects gently without clobbering active dropdown focus
+  if (document.activeElement !== $("sel-style") && lastSyncedConfig.style !== s.speech_style) {
+    $("sel-style").value = s.speech_style || "whisper";
+    lastSyncedConfig.style = s.speech_style;
+  }
+  if (document.activeElement !== $("sel-target") && lastSyncedConfig.target !== s.target) {
+    const tVal = String(s.target || 250);
+    if ([...$("sel-target").options].some((o) => o.value === tVal)) {
+      $("sel-target").value = tVal;
     }
-  } else if (step === "done") {
-    $("next").style.display = "none";
-    $("sentence").textContent = `All done, ${s.name}. Thank you!`;
-    panel.innerHTML = `<div style="text-align:center;color:var(--muted)">${s.open_n} of 1,000 saved.</div>`;
+    lastSyncedConfig.target = s.target;
+  }
+  if (document.activeElement !== $("sel-pack") && lastSyncedConfig.pack !== s.pack) {
+    $("sel-pack").value = s.pack || "open";
+    lastSyncedConfig.pack = s.pack;
   }
 
-  let showTrain = false, subtleTrain = false, trainLabel = "";
-  if (DESKTOP) {
-    if (step === "done") {
-      showTrain = true;
-    } else if (step === "extra") {
-      showTrain = true;
-      subtleTrain = s.sentence !== null;
-      trainLabel = s.sentence === null ? "All bonus sentences complete." : "";
-    } else if (step === "record") {
-      if (s.sentence === null) {
-        showTrain = true;
-        trainLabel = "1,000 of 1,000 saved. Ready to train your model.";
-      } else if (s.n === 250) {
-        showTrain = true;
-        trainLabel = "250 starter milestone reached! Ready to train, or keep going to 500.";
-      } else if (s.n === 500) {
-        showTrain = true;
-        trainLabel = "500 of 1,000 recorded. Keep going to 1,000 for best accuracy, or train now.";
-      } else if (s.n > 250) {
-        showTrain = true;
-        subtleTrain = true;
-      }
+  const isCustomPack = s.pack === "custom";
+  const editCustomBtn = $("btn-edit-custom");
+  editCustomBtn.classList.toggle("hidden", !isCustomPack);
+  if (isCustomPack) {
+    const cCount = Number(s.custom_prompts_count || 0);
+    editCustomBtn.textContent = cCount > 0 ? `Edit phrases (${cCount})` : "Add phrases…";
+  }
+
+  // Band health & gain
+  renderBandHealth(s.band, s.battery);
+  renderGain(s.gain);
+
+  // Total recorded & Early Train CTA (>= 50 takes)
+  const totalSaved = Math.max(Number(s.total_recorded || 0), Number(s.n || 0));
+  $("diag-total").textContent = `${totalSaved.toLocaleString()} sentence${totalSaved === 1 ? "" : "s"}`;
+  const trainBtn = $("btn-header-train");
+  if (totalSaved >= 50) {
+    trainBtn.textContent = `Save & Train Model (${totalSaved.toLocaleString()} saved) →`;
+    trainBtn.classList.remove("hidden");
+  } else {
+    trainBtn.classList.add("hidden");
+  }
+
+  // Optional diagnostics drawer items
+  renderCheckResult(s.check);
+  const isSilent = s.speech_style === "silent";
+  $("drawer-silent-practice").classList.toggle("hidden", !isSilent);
+
+  // Toggle between Recording Studio and Optional Closed-Mouth Practice view
+  const inPractice = step === "shape";
+  $("studio-view").classList.toggle("hidden", inPractice);
+  $("practice-view").classList.toggle("hidden", !inPractice);
+
+  if (inPractice) {
+    $("milestone-banner").classList.add("hidden");
+    renderPractice(s);
+    return;
+  }
+
+  // Non-blocking milestone banner (every 100 takes or on hitting target)
+  const n = Number(s.n || 0);
+  const target = Math.max(1, Number(s.total || s.target || 250));
+  const ms = s.milestone;
+  const msCount = (ms && Number(ms.count) > 0) ? Number(ms.count) : 0;
+  const showMs = Boolean(msCount > 0 && msCount !== dismissedMilestone && step === "record");
+  $("milestone-banner").classList.toggle("hidden", !showMs);
+  if (showMs) {
+    if (ms.target_reached) {
+      $("milestone-text").innerHTML = `<strong>Target reached (${msCount.toLocaleString()} sentences)</strong> &mdash; progress is saved automatically. Keep going, pause anytime, or save &amp; train your model now.`;
+    } else {
+      $("milestone-text").innerHTML = `<strong>${msCount.toLocaleString()} sentences saved</strong> &mdash; progress is saved automatically. Keep going, pause anytime, or save &amp; train your model now.`;
     }
   }
-  $("milestone-cta").classList.toggle("hidden", !showTrain);
-  $("milestone-cta").classList.toggle("subtle", subtleTrain);
-  if ($("milestone-label").textContent !== trainLabel) $("milestone-label").textContent = trainLabel;
+
+  // Progress bar & count
+  const extraNote = totalSaved > n ? ` <span>&middot; ${totalSaved.toLocaleString()} total</span>` : "";
+  if (n > target) {
+    $("progress-count").innerHTML = `${n.toLocaleString()} saved <span>(target ${target.toLocaleString()} reached)</span>${extraNote}`;
+  } else {
+    $("progress-count").innerHTML = `${n.toLocaleString()} / ${target.toLocaleString()} saved${extraNote}`;
+  }
+  $("progress-fill").style.width = `${Math.min(100, (100 * n) / target).toFixed(1)}%`;
+
+  // Prompt card header
+  const paused = Boolean(s.paused);
+  const hasSentence = s.sentence !== null && s.sentence !== undefined && step !== "done";
+  const chip = $("live-chip");
+  chip.classList.toggle("paused", paused);
+  $("live-chip-text").textContent = paused ? "Paused" : hasSentence ? "Listening" : "Complete";
+  $("pack-badge").textContent = step === "extra"
+    ? "Bonus sentences"
+    : (PACK_LABELS[s.pack] || "Everyday");
+
+  // Sentence & empty / completion states
+  const sentEl = $("sentence");
+  const emptyEl = $("empty-actions");
+  emptyEl.classList.add("hidden");
+  emptyEl.innerHTML = "";
+
+  if (step === "done" || !hasSentence) {
+    if (s.pack === "custom" && Number(s.custom_prompts_count || 0) === 0) {
+      sentEl.textContent = "Add your custom phrases to begin.";
+      emptyEl.innerHTML = `<button type="button" class="btn-primary compact" id="btn-empty-add">Add custom phrases</button>`;
+      emptyEl.classList.remove("hidden");
+      $("btn-empty-add").onclick = openCustomModal;
+    } else {
+      sentEl.textContent = `Pack complete — ${totalSaved.toLocaleString()} sentences saved.`;
+      const extraBtn = step !== "extra"
+        ? `<button type="button" class="btn-subtle" id="btn-empty-extra">Continue with bonus sentences</button>`
+        : `<button type="button" class="btn-subtle" id="btn-empty-main">Return to main pack</button>`;
+      emptyEl.innerHTML = `<a class="train-pill" id="btn-empty-train" href="${esc(setupHubUrl())}">Save &amp; Train Model (${totalSaved.toLocaleString()} saved) &rarr;</a>${extraBtn}`;
+      emptyEl.classList.remove("hidden");
+      if ($("btn-empty-extra")) $("btn-empty-extra").onclick = () => api("/goto", "POST", { step: "extra" });
+      if ($("btn-empty-main")) $("btn-empty-main").onclick = () => api("/goto", "POST", { step: "record" });
+    }
+  } else {
+    sentEl.textContent = s.sentence;
+  }
+
+  // Paused overlay inside prompt card
+  $("paused-cover").classList.toggle("hidden", !paused);
+
+  // Objective-only feedback
+  $("feedback-area").innerHTML = buildFeedbackHtml(s);
+
+  // Opt-in closed-mouth contrast hints (ONLY when speech_style === "silent")
+  $("silent-hints-row").classList.toggle("hidden", !isSilent);
+  $("chk-closed-hints").checked = Boolean(s.closed_mouth_hints);
+
+  // Buttons
+  $("btn-next").disabled = !hasSentence || paused;
+  $("btn-redo").disabled = !hasSentence;
+  $("btn-undo").disabled = !s.can_undo;
+  $("btn-skip").disabled = !hasSentence;
+  const pauseBtn = $("btn-pause");
+  pauseBtn.disabled = !hasSentence && !paused;
+  pauseBtn.classList.toggle("paused-btn", paused);
+  pauseBtn.innerHTML = paused ? `Resume <kbd>P</kbd>` : `Pause <kbd>P</kbd>`;
+  updatePlayButton();
 }
 
-async function runCheck() {
-  for (let i = 3; i > 0; i--) { counting = `Still… ${i}`; render(); await new Promise((ok) => setTimeout(ok, 1000)); }
-  counting = "";
-  await call("/check");
+// Custom Phrases Modal
+function customStorageKey() {
+  const nm = (S && S.name) ? S.name : "default";
+  return `silently_custom_prompts_${nm}`;
 }
-$("istart").onclick = () => { $("intro").style.display = "none"; call("/begin"); };  // the first take starts now
-$("brkgo").onclick = () => call("/break");
-$("next").onclick = () => { if (!$("next").disabled) call("/next"); };
-$("redo").onclick = () => call("/redo");
-$("undo").onclick = () => call("/undo");
-$("go").onclick = () => { const k = NEXT[S.step]; if (k) call("/goto?step=" + k); };
+function updateCustomCount() {
+  const lines = $("custom-textarea").value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  $("custom-count").textContent = `${lines.length} phrase${lines.length === 1 ? "" : "s"}`;
+  $("btn-custom-save").disabled = lines.length === 0;
+}
+function openCustomModal() {
+  let savedText = "";
+  try { savedText = localStorage.getItem(customStorageKey()) || ""; } catch {}
+  const initialText = (S && Array.isArray(S.custom_prompts) && S.custom_prompts.length)
+    ? S.custom_prompts.join("\n")
+    : savedText;
+  if (initialText) {
+    $("custom-textarea").value = initialText;
+  }
+  updateCustomCount();
+  $("custom-modal").classList.remove("hidden");
+  setTimeout(() => $("custom-textarea").focus(), 30);
+}
+function closeCustomModal(revertPackIfEmpty = false) {
+  $("custom-modal").classList.add("hidden");
+  if (revertPackIfEmpty && S && S.pack !== "custom" && Number(S.custom_prompts_count || 0) === 0) {
+    $("sel-pack").value = prevPackBeforeModal || S.pack || "open";
+  }
+}
+
+$("custom-textarea").addEventListener("input", updateCustomCount);
+$("btn-custom-cancel").addEventListener("click", () => closeCustomModal(true));
+$("btn-custom-save").addEventListener("click", async () => {
+  const raw = $("custom-textarea").value;
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return;
+  try { localStorage.setItem(customStorageKey(), lines.join("\n")); } catch {}
+  closeCustomModal(false);
+  await api("/config", "POST", { pack: "custom", custom_prompts: lines });
+});
+$("custom-modal").addEventListener("click", (e) => {
+  if (e.target === $("custom-modal")) closeCustomModal(true);
+});
+
+// Top bar customization handlers
+$("sel-style").addEventListener("change", async (e) => {
+  const style = e.target.value;
+  lastSyncedConfig.style = style;
+  const payload = { speech_style: style };
+  if (style === "whisper" || style === "dysphonic" || style === "silent") {
+    payload.apply_gain = true;
+  }
+  const res = await api("/config", "POST", payload);
+  if (res && res.gain !== undefined && res.gain !== null) {
+    renderGain(res.gain);
+  }
+});
+$("sel-target").addEventListener("change", (e) => {
+  const t = Number(e.target.value);
+  lastSyncedConfig.target = t;
+  api("/config", "POST", { target: t });
+});
+$("sel-pack").addEventListener("change", (e) => {
+  const nextPack = e.target.value;
+  if (nextPack === "custom") {
+    prevPackBeforeModal = (S && S.pack && S.pack !== "custom") ? S.pack : "open";
+    if (!S || Number(S.custom_prompts_count || 0) === 0) {
+      openCustomModal();
+      return;
+    }
+  }
+  lastSyncedConfig.pack = nextPack;
+  api("/config", "POST", { pack: nextPack });
+});
+$("btn-edit-custom").addEventListener("click", openCustomModal);
+
+// Inline Mic Sensitivity handlers
+for (const btn of document.querySelectorAll(".seg button[data-gain]")) {
+  btn.addEventListener("click", () => {
+    const g = Number(btn.dataset.gain);
+    renderGain(g);
+    api("/gain", "POST", { gain: g });
+  });
+}
+$("btn-gain-down").addEventListener("click", () => {
+  const next = Math.max(0, currentGain - 5);
+  renderGain(next);
+  api("/gain", "POST", { gain: next });
+});
+$("btn-gain-up").addEventListener("click", () => {
+  const next = Math.min(80, currentGain + 5);
+  renderGain(next);
+  api("/gain", "POST", { gain: next });
+});
+
+// Tools drawer handlers
+$("btn-tools").addEventListener("click", () => {
+  const open = $("tools-drawer").classList.toggle("hidden") === false;
+  $("btn-tools").classList.toggle("active", open);
+  $("btn-tools").setAttribute("aria-expanded", String(open));
+});
+
+$("btn-run-check").addEventListener("click", async () => {
+  if (checkRunning || busy) return;
+  checkRunning = true;
+  const btn = $("btn-run-check");
+  btn.disabled = true;
+  for (let i = 3; i > 0; i--) {
+    btn.textContent = `Hold still… ${i}`;
+    await new Promise((ok) => setTimeout(ok, 1000));
+  }
+  btn.textContent = "Checking…";
+  await api("/check", "POST", {});
+  btn.textContent = "Run 3-second quiet check";
+  btn.disabled = false;
+  checkRunning = false;
+});
+
+$("btn-open-practice").addEventListener("click", () => {
+  $("tools-drawer").classList.add("hidden");
+  $("btn-tools").classList.remove("active");
+  $("btn-tools").setAttribute("aria-expanded", "false");
+  api("/goto", "POST", { step: "shape" });
+});
+$("btn-leave-practice").addEventListener("click", () => api("/goto", "POST", { step: "record" }));
+$("btn-practice-done").addEventListener("click", () => api("/goto", "POST", { step: "record" }));
+$("btn-practice-next").addEventListener("click", () => api("/next", "POST", {}));
+$("btn-practice-redo").addEventListener("click", () => api("/redo", "POST", {}));
+
+// Milestone dismiss
+$("milestone-dismiss").addEventListener("click", () => {
+  if (S && S.milestone && Number(S.milestone.count) > 0) {
+    dismissedMilestone = Number(S.milestone.count);
+  }
+  $("milestone-banner").classList.add("hidden");
+});
+
+// Opt-in closed-mouth contrast hints checkbox
+$("chk-closed-hints").addEventListener("change", (e) => {
+  api("/config", "POST", { closed_mouth_hints: Boolean(e.target.checked) });
+});
+
+// Primary & secondary studio controls
+$("btn-next").addEventListener("click", () => {
+  if ($("btn-next").disabled) return;
+  stopPlayback();
+  api("/next", "POST", {});
+});
+$("btn-redo").addEventListener("click", () => {
+  if ($("btn-redo").disabled) return;
+  stopPlayback();
+  api("/redo", "POST", {});
+});
+$("btn-undo").addEventListener("click", () => {
+  if ($("btn-undo").disabled) return;
+  stopPlayback();
+  api("/undo", "POST", {});
+});
+$("btn-skip").addEventListener("click", () => {
+  if ($("btn-skip").disabled) return;
+  stopPlayback();
+  api("/skip", "POST", {});
+});
+function togglePause() {
+  if (!S) return;
+  stopPlayback();
+  api(S.paused ? "/resume" : "/pause", "POST", {});
+}
+$("btn-pause").addEventListener("click", togglePause);
+$("btn-cover-resume").addEventListener("click", togglePause);
+$("btn-play-last").addEventListener("click", togglePlayLast);
+
+// Prevent buttons from keeping keyboard focus so Space never double-triggers
+document.addEventListener("mousedown", (e) => {
+  if (e.target.closest("button")) e.preventDefault();
+});
+
+// Keyboard shortcuts (Space/Enter = Next, R = Redo, B = Back, S = Skip, P = Pause/Resume)
 document.addEventListener("keydown", (e) => {
-  if (e.repeat) return;
-  const tag = document.activeElement?.tagName;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const modalOpen = !$("custom-modal").classList.contains("hidden");
+  if (e.key === "Escape") {
+    if (modalOpen) { closeCustomModal(true); return; }
+    if (!$("tools-drawer").classList.contains("hidden")) {
+      $("tools-drawer").classList.add("hidden");
+      $("btn-tools").classList.remove("active");
+      $("btn-tools").setAttribute("aria-expanded", "false");
+    }
+    return;
+  }
+  if (modalOpen) return;
+
+  const tag = document.activeElement && document.activeElement.tagName;
   if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
   if ((e.key === " " || e.key === "Enter") && (tag === "A" || tag === "BUTTON")) return;
-  const overlay = ["intro", "brk"].find((id) => $(id).style.display === "flex");
-  if (e.key === " " || e.key === "Enter") {  // Space: Next only; Enter: Next, or Continue once a step is done
+
+  const inPractice = S && S.step === "shape";
+  const k = e.key.toLowerCase();
+
+  if (e.key === " " || e.key === "Enter") {
     e.preventDefault();
-    if (overlay) $(overlay === "intro" ? "istart" : "brkgo").click();
-    else if (S && S.step === "check") { const b = $("chk"); if (b && !counting) b.click(); else if (e.key === "Enter" && $("go").style.display !== "none") $("go").click(); }
-    else if (!$("next").disabled && $("next").style.display !== "none") $("next").click();
-    else if (e.key === "Enter" && $("go").style.display !== "none") $("go").click();
-  } else if (!overlay && (e.key === "r" || e.key === "R")) call("/redo");
-  else if (!overlay && (e.key === "b" || e.key === "B")) { if (!$("undo").disabled) call("/undo"); }
+    if (inPractice) {
+      $("btn-practice-next").click();
+    } else if (!$("btn-next").disabled) {
+      $("btn-next").click();
+    }
+  } else if (k === "r") {
+    e.preventDefault();
+    if (inPractice) $("btn-practice-redo").click();
+    else if (!$("btn-redo").disabled) $("btn-redo").click();
+  } else if (!inPractice && k === "b") {
+    e.preventDefault();
+    if (!$("btn-undo").disabled) $("btn-undo").click();
+  } else if (!inPractice && k === "s") {
+    e.preventDefault();
+    if (!$("btn-skip").disabled) $("btn-skip").click();
+  } else if (!inPractice && k === "p") {
+    e.preventDefault();
+    if (!$("btn-pause").disabled) togglePause();
+  }
 });
-setInterval(() => { if (!busy) call("/status", "GET"); }, 400);
-call("/status", "GET");
-</script></body></html>
+
+// Polling: 150ms live mic meter + 800ms session status
+setInterval(pollMeter, 150);
+setInterval(() => { if (!busy) api("/status", "GET"); }, 800);
+api("/status", "GET");
+pollMeter();
+</script>
+</body>
+</html>

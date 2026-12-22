@@ -4,107 +4,270 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Silently · Typing Test</title>
+<script>
+(() => {
+  try {
+    const qs = new URLSearchParams(location.search);
+    const qt = qs.get("theme");
+    if (qt === "dark" || qt === "light") localStorage.setItem("silently_setup_theme", qt);
+    const saved = localStorage.getItem("silently_setup_theme");
+    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = saved ? saved === "dark" : prefersDark;
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  } catch {}
+})();
+</script>
 <style>
-  :root { --bg: #fbfaf7; --fg: #1d1d1b; --dim: #b9b6ad; --mute: #8a877f; --line: #e6e3dc; --accent: #2f6f5e;
-          --warn: #c0453a; --card: #f3f1ec; }
+  :root {
+    --bg: #faf9f6;
+    --fg: #141412;
+    --dim: #b5b1a8;
+    --mute: #6b6862;
+    --line: #e4e1d9;
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.1);
+    --good: #0f766e;
+    --warn: #c0453a;
+    --card: #f2f0ea;
+    --card-elev: #ffffff;
+    --sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    --mono: "Geist Mono", ui-monospace, "Roboto Mono", "Cascadia Mono", Consolas, monospace;
+  }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #1a1b1d; --fg: #e8e6df; --dim: #57575a; --mute: #85837c; --line: #2c2d30; --accent: #7cc4ad;
-            --warn: #e06c60; --card: #232427; }
+    :root:not([data-theme="light"]) {
+      --bg: #0c0d0f;
+      --fg: #f3f3ef;
+      --dim: #52545d;
+      --mute: #9c9da6;
+      --line: #272931;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --good: #2dd4bf;
+      --warn: #f87171;
+      --card: #17191e;
+      --card-elev: #141519;
+    }
+  }
+  [data-theme="dark"] {
+    --bg: #0c0d0f;
+    --fg: #f3f3ef;
+    --dim: #52545d;
+    --mute: #9c9da6;
+    --line: #272931;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.16);
+    --good: #2dd4bf;
+    --warn: #f87171;
+    --card: #17191e;
+    --card-elev: #141519;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-         display: flex; flex-direction: column; align-items: center; overflow-x: hidden; }
-  main { width: min(1040px, 100%); padding: 0 16px; display: flex; flex-direction: column; flex: 1; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.45 var(--sans);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+  }
+  main { width: min(1040px, 100%); padding: 0 18px; display: flex; flex-direction: column; flex: 1; }
 
-  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
-           padding: 18px 0 0; font-size: 13px; color: var(--mute); }
+  /* Tabs */
+  #tabs { display: flex; justify-content: center; align-items: center; gap: 4px; padding: 12px 16px 0; }
+  #tabs a {
+    color: var(--mute);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 5px 13px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    transition: color 140ms ease, border-color 140ms ease;
+  }
+  #tabs a:hover { color: var(--fg); }
+  #tabs a.on { color: var(--fg); border-color: var(--line); background: var(--card-elev); }
+  #tabs a.tab-setup { color: var(--mute); border-color: var(--line); }
+  #tabs a.tab-setup:hover { color: var(--fg); border-color: var(--mute); }
+  #tabs .tab-sep { width: 1px; height: 14px; background: var(--line); margin: 0 4px; flex: none; }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 16px 0 0;
+    font-size: 13px;
+    color: var(--mute);
+  }
   #left { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .seg { display: inline-flex; background: var(--card); border-radius: 8px; overflow: hidden; }
-  .seg button, .btn { font: inherit; color: var(--mute); background: none; border: 0; padding: 5px 11px; cursor: pointer; }
-  .btn { background: var(--card); border-radius: 8px; }
-  .seg button.on { color: var(--accent); }
+  #right { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .seg {
+    display: inline-flex;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px;
+    gap: 1px;
+  }
+  .seg button, .btn {
+    font: 500 12.5px/1 var(--sans);
+    color: var(--mute);
+    background: none;
+    border: 0;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: color 140ms ease, background-color 140ms ease;
+  }
+  .btn { background: var(--card); border: 1px solid var(--line); }
+  .seg button.on { color: var(--fg); background: var(--card-elev); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
   .seg button:hover, .btn:hover { color: var(--fg); }
+
+  .engine-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--card-elev);
+    color: var(--mute);
+    font: 500 12px/1 var(--sans);
+    white-space: nowrap;
+  }
+  .engine-pill.fast {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+    background: var(--accent-soft);
+  }
+  .engine-pill.hidden { display: none; }
+
   #state { display: flex; align-items: center; gap: 8px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
-  .dot.listening { background: var(--accent); animation: pulse 1s infinite; }
+  .dot.listening { background: var(--good); animation: pulse 1s infinite; }
   .dot.reading { background: var(--warn); animation: pulse .6s infinite; }
-  .dot.ready { background: var(--accent); }
+  .dot.ready { background: var(--good); }
   .dot.err { background: var(--warn); }
   #state.err { color: var(--warn); font-weight: 500; }
   @keyframes pulse { 50% { opacity: .3; } }
-  .level { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 14px; }
-  .level i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .1s; }
+
+  .level { height: 4px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 12px; }
+  .level i { display: block; height: 100%; width: 0; background: var(--good); transition: width .1s; }
 
   #top { text-align: center; padding: 3vh 0 1vh; }
-  #wpm { font-size: clamp(72px, 14vw, 150px); font-weight: 650; line-height: .95; letter-spacing: -.04em;
-         color: var(--accent); font-variant-numeric: tabular-nums; }
-  #wpmUnit { color: var(--mute); font-size: 14px; letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; }
-  #stats { display: flex; justify-content: center; gap: clamp(20px, 5vw, 56px); margin-top: 22px; flex-wrap: wrap; }
-  .stat b { display: block; font-size: clamp(20px, 2.6vw, 28px); font-weight: 600; font-variant-numeric: tabular-nums; }
+  #wpm {
+    font-size: clamp(68px, 13vw, 140px);
+    font-weight: 650;
+    line-height: .95;
+    letter-spacing: -.04em;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  #wpm.idle {
+    color: var(--dim);
+    font-weight: 300;
+  }
+  #wpmUnit { color: var(--mute); font-size: 13px; letter-spacing: .12em; text-transform: uppercase; margin-top: 6px; font-weight: 500; }
+  #stats { display: flex; justify-content: center; gap: clamp(20px, 5vw, 56px); margin-top: 20px; flex-wrap: wrap; }
+  .stat b { display: block; font-size: clamp(20px, 2.5vw, 28px); font-weight: 600; font-variant-numeric: tabular-nums; }
   .stat span { font-size: 12px; color: var(--mute); }
   #clock.low { color: var(--warn); }
 
-  /* the text: six lines, the current one second once past the first, like a typing test */
-  #words { --lh: 1.65em; font: clamp(18px, 2.2vw, 26px)/1.65 ui-monospace, "Roboto Mono", "Cascadia Mono", Consolas, monospace;
-           height: calc(6 * var(--lh)); overflow: hidden; margin-top: 3vh; position: relative; }
+  /* Passage text */
+  #words {
+    --lh: 1.65em;
+    font: clamp(18px, 2.2vw, 25px)/1.65 var(--mono);
+    height: calc(6 * var(--lh));
+    overflow: hidden;
+    margin-top: 3vh;
+    position: relative;
+  }
   #wordsInner { position: relative; transition: transform .25s ease; color: var(--dim); }
-  #wordsInner.wait { color: var(--mute); font-family: system-ui, sans-serif; text-align: center; }
+  #wordsInner.wait { color: var(--mute); font-family: var(--sans); text-align: center; }
   .w { white-space: nowrap; }
-  /* a missed word: what was heard instead, on hover (or a tap on a phone) */
   .w[data-tip] { position: relative; cursor: help; }
-  #tipbox { position: fixed; display: none; transform: translate(-50%, -100%); background: var(--fg); color: var(--bg);
-            font: 14px/1.3 system-ui, sans-serif; padding: 5px 9px; border-radius: 6px; white-space: nowrap; z-index: 10;
-            pointer-events: none; }
-  /* review (after the test, "review mistakes"): the whole passage, scrollable, no card over it */
+  #tipbox {
+    position: fixed;
+    display: none;
+    transform: translate(-50%, -100%);
+    background: var(--fg);
+    color: var(--bg);
+    font: 13.5px/1.3 var(--sans);
+    padding: 5px 10px;
+    border-radius: 7px;
+    white-space: nowrap;
+    z-index: 10;
+    pointer-events: none;
+  }
   body.review #words { height: auto; max-height: 62vh; overflow-y: auto; padding-top: 1.6em; }
   body.review #wordsInner { transform: none !important; }
   .w.ok { color: var(--fg); }
-  .w.cur { color: var(--mute); }  /* the sentence to say next */
-  body.holding::after { content: ""; position: fixed; inset: 0; border: 6px solid var(--accent); pointer-events: none;
-                        z-index: 9; }
+  .w.cur { color: var(--mute); }
+  body.holding::after { content: ""; position: fixed; inset: 0; border: 5px solid var(--accent); pointer-events: none; z-index: 9; }
   body.ptt { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .w.bad { color: var(--warn); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
   .w.skip { color: var(--warn); opacity: .55; text-decoration: line-through; }
   .extra { color: var(--warn); opacity: .7; font-size: .7em; }
-  .caret { display: inline-block; width: 2px; height: 1.1em; margin: 0 2px -0.18em -1px; background: var(--accent);
-           border-radius: 1px; }
+  .caret { display: inline-block; width: 2px; height: 1.1em; margin: 0 2px -0.18em -1px; background: var(--accent); border-radius: 1px; }
   .caret.speaking { animation: pulse .8s infinite; }
   .caret.reading { background: var(--warn); animation: pulse .5s infinite; }
 
-  #hint { color: var(--mute); font-size: 13px; text-align: center; margin-top: 18px; min-height: 1.5em; }
+  #hint { color: var(--mute); font-size: 13px; text-align: center; margin-top: 16px; min-height: 1.5em; }
   #hint.flash { color: var(--warn); }
-  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+  kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
 
-  #log { margin: 4vh auto 40px; width: min(820px, 100%); font-size: 13px; color: var(--mute); }
+  #log { margin: 3.5vh auto 40px; width: min(820px, 100%); font-size: 13px; color: var(--mute); }
   #log .h { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; margin-bottom: 6px; }
   #log .a { padding: 3px 0 3px 10px; border-left: 2px solid var(--line); margin-bottom: 4px; }
   #log .a .t { color: var(--fg); }
   #log .a.pending .t { color: var(--mute); }
 
-  /* the results card covers the big number and the text, not the list of what the band heard below */
+  /* Results card */
   #arena { position: relative; }
-  #summary { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px;
-             background: color-mix(in srgb, var(--bg) 88%, transparent); }
+  #summary {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: color-mix(in srgb, var(--bg) 90%, transparent);
+    backdrop-filter: blur(6px);
+  }
   #summary.show { display: flex; }
-  .card { background: var(--card); border-radius: 18px; padding: 32px 40px; text-align: center;
-          max-width: min(560px, calc(100vw - 32px)); }
-  .card .big { font-size: clamp(64px, 12vw, 110px); font-weight: 650; letter-spacing: -.04em; line-height: 1; color: var(--accent); }
-  .card .unit { color: var(--mute); margin-bottom: 18px; text-transform: uppercase; letter-spacing: .08em; font-size: 13px; }
-  .card .row { display: flex; justify-content: center; gap: 28px; margin: 14px 0; flex-wrap: wrap; }
-  .card .row b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
-  .card .row span { font-size: 13px; color: var(--mute); }
-  .card .note { color: var(--mute); font-size: 13px; margin: 10px 0 18px; }
-  .card .btn { font-size: 15px; padding: 8px 20px; color: var(--accent); }
-  /* the demo's tabs (as on its main page) */
-  #tabs { display: flex; justify-content: center; align-items: center; gap: 4px; padding: 12px 16px 0; }
-  #tabs a { color: var(--mute); text-decoration: none; font-size: 13px; padding: 5px 13px; border-radius: 999px;
-            border: 1px solid transparent; }
-  #tabs a:hover { color: var(--fg); }
-  #tabs a.on { color: var(--fg); border-color: var(--line); }
-  #tabs a.tab-setup { color: var(--mute); border-color: var(--line); transition: color 140ms ease, border-color 140ms ease; }
-  #tabs a.tab-setup:hover { color: var(--fg); border-color: var(--mute); }
-  #tabs .tab-sep { width: 1px; height: 14px; background: var(--line); margin: 0 4px; flex: none; }
+  .card {
+    background: var(--card-elev);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 30px 38px;
+    text-align: center;
+    max-width: min(560px, calc(100vw - 32px));
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.12);
+  }
+  .card .big { font-size: clamp(60px, 11vw, 104px); font-weight: 650; letter-spacing: -.04em; line-height: 1; color: var(--accent); }
+  .card .unit { color: var(--mute); margin: 6px 0 18px; text-transform: uppercase; letter-spacing: .12em; font-size: 13px; font-weight: 500; }
+  .card .row { display: flex; justify-content: center; gap: 28px; margin: 14px 0 20px; flex-wrap: wrap; }
+  .card .row b { display: block; font-size: 25px; font-variant-numeric: tabular-nums; }
+  .card .row span { font-size: 12.5px; color: var(--mute); }
+  .card .btn { font-size: 14px; padding: 8px 18px; color: var(--fg); background: var(--card); }
+  .card .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .card .card-nudge {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--mute);
+  }
+  .card .card-nudge a {
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .card .card-nudge a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -113,44 +276,125 @@
 <header>
   <div id="left">
     <div class="seg" id="mode"><button data-v="time">60 s</button><button data-v="count">10 sentences</button></div>
-    <div class="seg" id="talk"><button data-v="ptt" title="Hold Space (or the screen), say one sentence, let go">push to talk</button><button data-v="free" title="Talk and pause between sentences">hands-free</button></div>
-    <div class="seg" id="topic"><button data-v="everyday">everyday</button><button data-v="coding">coding</button><button data-v="mixed">mixed</button></div>
-    <button class="btn" id="restart" title="Restart (Esc)">restart</button>
+    <div class="seg" id="talk"><button data-v="ptt" title="Hold Space (or the screen), say one sentence, let go">Push to talk</button><button data-v="free" title="Speak and pause between sentences">Hands-free</button></div>
+    <div class="seg" id="topic"><button data-v="everyday">Everyday</button><button data-v="coding">Work &amp; Tech</button></div>
+    <button class="btn" id="restart" title="Restart (Esc)">Restart</button>
   </div>
-  <div id="state"><span class="dot" id="dot"></span><span id="what">connecting…</span></div>
+  <div id="right">
+    <span class="engine-pill hidden" id="engine-pill"></span>
+    <span class="engine-pill hidden" id="band-pill"></span>
+    <div id="state"><span class="dot" id="dot"></span><span id="what">connecting…</span></div>
+  </div>
 </header>
 <div class="level"><i id="lvl"></i></div>
 <div id="arena">
-<div id="top">
-  <div id="wpm">–</div><div id="wpmUnit">silent wpm</div>
-  <div id="stats">
-    <div class="stat"><b id="clock">60</b><span id="clockUnit">seconds left</span></div>
-    <div class="stat"><b id="acc">–</b><span>accuracy</span></div>
-    <div class="stat"><b id="lat">–</b><span>seconds to text</span></div>
-    <div class="stat"><b id="nwords">0</b><span>words</span></div>
+  <div id="top">
+    <div id="wpm" class="idle">–</div><div id="wpmUnit">WPM</div>
+    <div id="stats">
+      <div class="stat"><b id="clock">60</b><span id="clockUnit">seconds left</span></div>
+      <div class="stat"><b id="acc">–</b><span>accuracy</span></div>
+      <div class="stat"><b id="lat">–</b><span>seconds to text</span></div>
+      <div class="stat"><b id="nwords">0</b><span>words</span></div>
+    </div>
   </div>
-</div>
-<div id="words"><div id="wordsInner" class="wait">Connecting to the band…</div></div>
-<div id="hint"></div>
-<div id="summary"><div class="card" id="card"></div></div>
+  <div id="words"><div id="wordsInner" class="wait">Connecting to your band…</div></div>
+  <div id="hint"></div>
+  <div id="summary"><div class="card" id="card"></div></div>
 </div>
 <div id="log"></div>
 <div id="tipbox"></div>
 </main>
 <script>
-// Typing test for silent speech: web.py's demo events (tools/demo.py), the same websocket as silent.html.
-// Like a typing test, the text is one stream: everything heard so far, in order, is aligned against the text, so a
-// sentence split by a pause, or two said in one breath, scores the same as one per pause. Each answer is scored as soon
-// as it arrives, and Claude's settled answer ("revised") rescores it later. The sentences were written for this page and
-// never recorded (checked against takes/*.txt on 2026-10-30), so the models have not trained on them.
-const EVERYDAY = ["Could you grab some milk on your way home?", "The movie starts at seven, so we should leave soon.", "The forecast says snow by Tuesday night.", "My sister is coming to visit next weekend.", "Can we push the meeting to Thursday morning?", "I left my keys on the kitchen counter.", "Let's try the new pizza place downtown.", "How long have you been waiting for the bus?", "I need to call the dentist before Friday.", "Do you want to go for a walk after dinner?", "This coffee tastes a bit like chocolate.", "Someone took the last slice of cake.", "We should book the flights before prices go up.", "Thanks for helping me move last weekend.", "Is the post office open on Saturday?", "I'm going to bed early because I'm exhausted.", "Our neighbors are playing loud music again.", "My laptop battery is almost dead.", "Call me once you've landed safely.", "I'll pick up the tickets on the way.", "The park was really crowded this morning.", "Have you finished reading that book yet?", "I forgot to water the plants again.", "Who else is coming to the barbecue?", "We ran out of bread, so I'll buy some.", "It's too cold to sit outside today.", "My grandmother makes amazing apple pie.", "The elevator in our building is broken.", "Let's watch something funny tonight.", "I really like the color of your jacket.", "Could you remind me to pay the rent?", "The soup needs a little more salt.", "I haven't seen him since high school.", "We should leave before the traffic gets bad.", "Do you know where I put my glasses?", "I'm thinking about learning to play guitar.", "The store closes early on Sundays.", "Can I borrow your umbrella for an hour?", "That was the best concert I've been to."];
-const CODING = ["Which tests are still failing after the fix?", "Add a loading spinner to the settings page.", "This function is way too long to read.", "Why is the build failing on the main branch?", "Write a unit test for the login handler.", "Draw a border around the profile picture.", "Move the database config into its own file.", "Check the logs for the last request that timed out.", "Make the sidebar collapse on small screens.", "Add a retry when the network call fails.", "Undo the last change you made to that file.", "Explain what this regular expression does.", "Turn this long list into a dropdown menu.", "Delete the unused imports at the top.", "Open a pull request for this branch.", "Show a toast when the upload finishes.", "What does this error message mean?", "Cache the results so the page loads faster.", "Find every place we call the payment API.", "Make the save button disabled until the form is valid.", "Print the shape of the tensor before the loop.", "Tag this release and write the release notes.", "Plot the loss curve for the last run.", "Show me the diff before you commit.", "Add comments to the tricky parts of this file.", "Sort the list by date, newest first.", "Fix the typo in the welcome message.", "Run the linter and fix what it finds.", "Add a search box above the table.", "Make the error message friendlier for users.", "Write a script that backs up the database every night.", "Why does this page take so long to load?", "Clear the cache and reload the page.", "Add a test for an empty input.", "Switch the button color to match the logo.", "Log a warning when the file is missing.", "Merge the two config files into one.", "Revert the commit that broke the login page.", "Make the chart update every five seconds.", "Stop the server and start it again."];
+const EVERYDAY = [
+  "Could you grab some milk on your way home?",
+  "The movie starts at seven, so we should leave soon.",
+  "The forecast says snow by Tuesday night.",
+  "My sister is coming to visit next weekend.",
+  "Can we push the meeting to Thursday morning?",
+  "I left my keys on the kitchen counter.",
+  "Let's try the new pizza place downtown.",
+  "How long have you been waiting for the bus?",
+  "I need to call the dentist before Friday.",
+  "Do you want to go for a walk after dinner?",
+  "This coffee tastes a bit like chocolate.",
+  "Someone took the last slice of cake.",
+  "We should book the flights before prices go up.",
+  "Thanks for helping me move last weekend.",
+  "Is the post office open on Saturday?",
+  "I'm going to bed early because I'm exhausted.",
+  "Our neighbors are playing loud music again.",
+  "My laptop battery is almost dead.",
+  "Call me once you've landed safely.",
+  "I'll pick up the tickets on the way.",
+  "The park was really crowded this morning.",
+  "Have you finished reading that book yet?",
+  "I forgot to water the plants again.",
+  "Who else is coming to the barbecue?",
+  "We ran out of bread, so I'll buy some.",
+  "It's too cold to sit outside today.",
+  "My grandmother makes amazing apple pie.",
+  "The elevator in our building is broken.",
+  "Let's watch something funny tonight.",
+  "I really like the color of your jacket.",
+  "Could you remind me to pay the rent?",
+  "The soup needs a little more salt.",
+  "I haven't seen him since high school.",
+  "We should leave before the traffic gets bad.",
+  "Do you know where I put my glasses?",
+  "I'm thinking about learning to play guitar.",
+  "The store closes early on Sundays.",
+  "Can I borrow your umbrella for an hour?",
+  "That was the best concert I've been to."
+];
+const CODING = [
+  "Can you send over the updated slide deck before noon?",
+  "Let's check the notes from yesterday's client call.",
+  "Which tests are still failing after the fix?",
+  "Add a loading spinner to the settings page.",
+  "Why is the build failing on the main branch?",
+  "Please review the quarterly budget before Friday.",
+  "Can we schedule a quick check-in for two o'clock?",
+  "Make the sidebar collapse cleanly on small screens.",
+  "Add a retry when the network request times out.",
+  "Undo the last change you made to that document.",
+  "Turn this long list into a simple dropdown menu.",
+  "Open a pull request once the tests are green.",
+  "Show a confirmation message when the upload finishes.",
+  "What does this error message mean?",
+  "Cache the results so the page loads faster.",
+  "Make the save button disabled until the form is valid.",
+  "Let's share the release notes with the whole team.",
+  "Sort the table by date with the newest items first.",
+  "Fix the typo in the welcome message.",
+  "Add a search box above the table.",
+  "Make the error message friendlier for users.",
+  "Write a script that backs up the database every night.",
+  "Why does this page take so long to load?",
+  "Clear the cache and reload the page.",
+  "Switch the button color to match the logo.",
+  "Log a warning when the configuration file is missing.",
+  "Merge the two files into one clean summary.",
+  "Stop the server and start it again."
+];
 const SECONDS = 60, COUNT = 10;
 
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
-                set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+function syncTheme() {
+  try {
+    const saved = localStorage.getItem("silently_setup_theme");
+    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = saved ? saved === "dark" : prefersDark;
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  } catch {}
+}
+window.addEventListener("storage", (e) => { if (e.key === "silently_setup_theme") syncTheme(); });
+
 const _qs = new URLSearchParams(location.search);
 if (_qs.get("desktop") === "1") {
   try { sessionStorage.setItem("silently_desktop", "1"); } catch {}
@@ -159,8 +403,19 @@ const _rawSetupPort = _qs.get("setup_port");
 if (_rawSetupPort && /^\d+$/.test(_rawSetupPort)) {
   try { sessionStorage.setItem("silently_setup_port", _rawSetupPort); } catch {}
 }
+const _rawPtt = _qs.get("ptt");
+if (_rawPtt) {
+  try { sessionStorage.setItem("silently_ptt_hotkey", _rawPtt); } catch {}
+}
+const _rawTrained = _qs.get("trained");
+if (_rawTrained === "0" || _rawTrained === "1") {
+  try { sessionStorage.setItem("silently_personal_trained", _rawTrained); } catch {}
+}
+
 const DESKTOP = _qs.get("desktop") === "1" || (() => { try { return sessionStorage.getItem("silently_desktop") === "1"; } catch { return false; } })();
 const VIEW = _qs.get("view"), STAGE = VIEW === "stage";
+const personalTrained = (_rawTrained || (() => { try { return sessionStorage.getItem("silently_personal_trained") || ""; } catch { return ""; } })()) === "1";
+
 function setupHubUrl() {
   let port = _qs.get("setup_port");
   if (!port || !/^\d+$/.test(port)) {
@@ -169,14 +424,40 @@ function setupHubUrl() {
   if (!port || !/^\d+$/.test(port)) port = "8780";
   return `http://127.0.0.1:${port}/${DESKTOP ? "?desktop=1" : ""}`;
 }
-let mode = store.get("typing.mode", "time"), topic = store.get("typing.topic", "mixed");
-let talk = store.get("typing.talk", "ptt");  // ptt: hold Space / the screen for each sentence; free: hands-free, pauses end sentences
 
-// words compared without case or punctuation ("Let's" = "lets", "newest-first" = "newest first")
+let mode = store.get("typing.mode", "time");
+let savedTopic = store.get("typing.topic", "everyday");
+let topic = (savedTopic === "everyday" || savedTopic === "coding") ? savedTopic : "everyday";
+let talk = store.get("typing.talk", "ptt");
+let currentEngine = "personal";
+
+function updateEnginePill(eng) {
+  if (eng !== "fast" && eng !== "personal") return;
+  currentEngine = eng;
+  const pill = $("engine-pill");
+  pill.classList.remove("hidden");
+  pill.classList.toggle("fast", eng === "fast");
+  pill.textContent = eng === "fast" ? "Fast Mode" : "Personal Model";
+}
+
+function updateBandPill(ev) {
+  const pill = $("band-pill");
+  const hasBatt = ev.battery !== undefined && ev.battery !== null && ev.battery !== "";
+  const pct = hasBatt ? Math.max(0, Math.min(100, Math.round(Number(ev.battery)))) : null;
+  const isFull = ev.power_state === "usb_full" || ev.power_state === "full";
+  const vbus = Boolean(ev.vbus) || ev.power_state === "usb" || ev.power_state === "usb_full";
+  const chg = Boolean(ev.chg) || ev.power_state === "charging";
+  if (pct === null && !vbus && !chg) return;
+  pill.classList.remove("hidden");
+  if (chg) pill.textContent = pct !== null ? `Charging · ${pct}%` : "Charging";
+  else if (vbus) pill.textContent = (pct === null || pct >= 98 || isFull) ? "USB · Charged" : `USB · ${pct}%`;
+  else pill.textContent = `Band ${pct}%`;
+}
+
 const words = (s) => String(s || "").toLowerCase().replace(/[‘’]/g, "'").replace(/[-–—/]/g, " ")
   .replace(/[^a-z0-9 ]/g, "").split(/\s+/).filter(Boolean);
 
-function joined(got, want) {  // one word split or hyphenated ("drop-down", "down town" for "dropdown") counts as one
+function joined(got, want) {
   const out = [];
   for (let i = 0; i < got.length; i++) {
     if (i + 1 < got.length && !want.has(got[i]) && want.has(got[i] + got[i + 1])) { out.push(got[i] + got[++i]); continue; }
@@ -185,10 +466,9 @@ function joined(got, want) {  // one word split or hyphenated ("drop-down", "dow
   return out;
 }
 
-// --- the text: sentences -> tokens as shown (with case and punctuation) -> words as scored ---
-let T;  // {sents, toks: [{disp, sent}], tw: [{w, tok, sent}], answers, startAt, endAt, done, open, a (last alignment)}
+let T;
 function deck() {
-  const pick = topic === "everyday" ? EVERYDAY : topic === "coding" ? CODING : EVERYDAY.concat(CODING);
+  const pick = topic === "coding" ? CODING : EVERYDAY;
   const d = pick.slice();
   for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
   return d;
@@ -197,62 +477,58 @@ function addSentences(list) {
   for (const s of list) {
     const k = T.sents.push(s) - 1;
     for (const disp of s.split(/\s+/)) {
-      const t = T.toks.push({disp, sent: k}) - 1;
-      for (const w of words(disp)) T.tw.push({w, tok: t, sent: k});
+      const t = T.toks.push({ disp, sent: k }) - 1;
+      for (const w of words(disp)) T.tw.push({ w, tok: t, sent: k });
     }
   }
 }
 
-// Everything heard, in order, against the text: word edit distance where the text not reached yet is free (the stream
-// ends wherever the speaker is). ops: "=" right, "s" wrong word, "d" a word of the text skipped, "i" an extra word.
-// A skipped word costs half in the alignment (each still counts as an error), so a sentence left out lines up as
-// skipped and the next one as said, instead of as a sentence of wrong words.
 const SKIP = 0.5;
 function alignStream(texts) {
   const want = T.tw.map((x) => x.w), set = new Set(want);
   const b = texts.flatMap((t) => joined(words(t), set)), m = b.length, n = Math.min(want.length, m + 40);
-  const D = Array.from({length: n + 1}, (_, i) => Array.from({length: m + 1}, (_, j) => i * SKIP + j));
+  const D = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => i * SKIP + j));
   for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++)
     D[i][j] = Math.min(D[i - 1][j] + SKIP, D[i][j - 1] + 1, D[i - 1][j - 1] + (want[i - 1] === b[j - 1] ? 0 : 1));
   let end = 0;
-  for (let i = 0; i <= n; i++) if (D[i][m] <= D[end][m]) end = i;  // (ties: the furthest)
+  for (let i = 0; i <= n; i++) if (D[i][m] <= D[end][m]) end = i;
   const ops = [];
   for (let i = end, j = m; i > 0 || j > 0;) {
     if (i > 0 && j > 0 && D[i][j] === D[i - 1][j - 1] + (want[i - 1] === b[j - 1] ? 0 : 1)) {
-      ops.push({op: want[i - 1] === b[j - 1] ? "=" : "s", ti: i - 1, g: b[j - 1]}); i--; j--;
-    } else if (i > 0 && D[i][j] === D[i - 1][j] + SKIP) { ops.push({op: "d", ti: --i}); }
-    else { ops.push({op: "i", ti: i, g: b[--j]}); }  // (an extra word before text word i)
+      ops.push({ op: want[i - 1] === b[j - 1] ? "=" : "s", ti: i - 1, g: b[j - 1] }); i--; j--;
+    } else if (i > 0 && D[i][j] === D[i - 1][j] + SKIP) { ops.push({ op: "d", ti: --i }); }
+    else { ops.push({ op: "i", ti: i, g: b[--j] }); }
   }
   ops.reverse();
   const ok = ops.filter((o) => o.op === "=");
-  return {ops, end, errors: ops.length - ok.length, correct: ok.length,
-          chars: ok.reduce((s, o) => s + want[o.ti].length + 1, 0)};
+  return {
+    ops, end, errors: ops.length - ok.length, correct: ok.length,
+    chars: ok.reduce((s, o) => s + want[o.ti].length + 1, 0),
+  };
 }
 
-const inflight = [];  // every sentence sent, oldest first, until its answer comes (answers come back in that order);
-                      // {stale: true}: sent outside a test, or before a restart: its answer is dropped
+const inflight = [];
 const pending = () => inflight.filter((r) => !r.stale);
 const heard = () => T.answers.filter((r) => r.text != null);
 
-// A fresh passage per run: Claude writes one on a random topic (web.py /typing/passage, typing_text.py, ~3 s), fetched
-// ahead so the next run has one waiting. While one is being written the page says so (T.waiting); if none comes (or
-// the page is opened as a file), the sentences above.
 const ready = {}, fetching = {};
 async function prefetch(tp) {
   if (ready[tp] || fetching[tp] || !location.protocol.startsWith("http")) return;
   fetching[tp] = true;
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 2500);
   try {
-    const j = await (await fetch(`/typing/passage?topic=${tp}`)).json();
+    const j = await (await fetch(`/typing/passage?topic=${encodeURIComponent(tp)}`, { signal: ctrl.signal })).json();
     if (j.sentences && j.sentences.length >= 5) ready[tp] = j.sentences;
-    else console.warn("no passage:", j.error);
-  } catch (e) { console.warn("no passage:", e); }
+  } catch {}
+  clearTimeout(tid);
   fetching[tp] = false;
   if (T && T.waiting && tp === topic) {
     if (ready[tp]) reset();
     else { T.waiting = false; addSentences(mode === "count" ? deck().slice(0, COUNT) : deck()); score(); }
   }
 }
-function take() {  // a waiting passage for this topic, and fetch the next
+function take() {
   const p = ready[topic];
   delete ready[topic];
   prefetch(topic);
@@ -260,12 +536,12 @@ function take() {  // a waiting passage for this topic, and fetch the next
 }
 
 function reset() {
-  for (const r of inflight) r.stale = true;  // answers still on their way belong to the old test
-  T = {sents: [], toks: [], tw: [], answers: [], startAt: 0, endAt: 0, done: false, open: false, a: null};
+  for (const r of inflight) r.stale = true;
+  T = { sents: [], toks: [], tw: [], answers: [], startAt: 0, endAt: 0, done: false, open: false, a: null };
   const p = take();
-  T.waiting = !p && !!fetching[topic];
-  if (p) addSentences(mode === "count" ? p.concat(deck()).slice(0, COUNT) : p);  // (count: the sentences above if it's short)
-  else if (!T.waiting) addSentences(mode === "count" ? deck().slice(0, COUNT) : deck());
+  T.waiting = false;
+  if (p) addSentences(mode === "count" ? p.concat(deck()).slice(0, COUNT) : p);
+  else addSentences(mode === "count" ? deck().slice(0, COUNT) : deck());
   $("summary").classList.remove("show");
   document.body.classList.remove("review");
   for (const b of document.querySelectorAll("#mode button")) b.classList.toggle("on", b.dataset.v === mode);
@@ -280,9 +556,11 @@ const elapsed = () => !T.startAt ? 0 : ((T.endAt || Date.now()) - T.startAt) / 1
 
 function score() {
   const a = T.a = alignStream(heard().map((r) => r.text));
-  if (mode === "time" && !T.waiting && T.tw.length - a.end < 120) addSentences(take() || deck());  // (never run out of text)
+  if (mode === "time" && !T.waiting && T.tw.length - a.end < 120) addSentences(take() || deck());
   const mins = elapsed() / 60;
-  $("wpm").textContent = heard().length && mins > 0.05 ? Math.round(a.chars / 5 / mins) : "–";
+  const wpmActive = Boolean(heard().length && mins > 0.05);
+  $("wpm").textContent = wpmActive ? Math.round(a.chars / 5 / mins) : "–";
+  $("wpm").classList.toggle("idle", !wpmActive);
   $("acc").textContent = a.end || a.errors ? Math.max(0, Math.round(100 * (1 - a.errors / Math.max(1, a.end)))) + "%" : "–";
   const lats = T.answers.filter((r) => r.lat != null).map((r) => r.lat);
   $("lat").textContent = lats.length ? (lats.reduce((x, y) => x + y, 0) / lats.length / 1000).toFixed(1) : "–";
@@ -302,12 +580,12 @@ function score() {
 function draw() {
   const box = $("wordsInner"), a = T.a;
   if (T.waiting) {
-    box.className = "wait"; box.style.transform = ""; box.textContent = "writing a new passage…";
+    box.className = "wait"; box.style.transform = ""; box.textContent = "Preparing a fresh passage…";
     return drawLog();
   }
   box.className = "";
-  const st = new Array(T.toks.length).fill(null), extra = new Map();  // token -> "ok" | "bad" | "skip"; token -> extra words
-  const got = new Map();  // token -> the words heard in its place (a wrong word)
+  const st = new Array(T.toks.length).fill(null), extra = new Map();
+  const got = new Map();
   for (const o of a.ops) {
     if (o.op === "i") {
       const t = o.ti < T.tw.length ? T.tw[o.ti].tok : T.toks.length;
@@ -316,61 +594,74 @@ function draw() {
     }
     const t = T.tw[o.ti].tok, s = o.op === "=" ? "ok" : o.op === "s" ? "bad" : "skip";
     if (o.op === "s") got.set(t, (got.get(t) || []).concat(o.g));
-    st[t] = st[t] === null || st[t] === "ok" ? s : st[t];  // a token is as bad as its worst word
+    st[t] = st[t] === null || st[t] === "ok" ? s : st[t];
   }
   const caretTok = a.end < T.tw.length ? T.tw[a.end].tok : T.toks.length;
   const cls = T.open ? " speaking" : pending().length ? " reading" : "";
-  const show = Math.min(T.toks.length, caretTok + 120);  // (enough for six lines and more)
+  const show = Math.min(T.toks.length, caretTok + 120);
   let html = "";
   for (let t = 0; t <= show; t++) {
     if (extra.has(t)) html += `<span class="extra">${esc(extra.get(t).join(" "))}</span> `;
     if (t === caretTok) html += `<span class="caret${cls}" id="caret"></span>`;
     if (t === show) break;
-    const k = t < caretTok && st[t] === null ? "ok" : st[t] || "";  // (a word with nothing to score, like "–")
+    const k = t < caretTok && st[t] === null ? "ok" : st[t] || "";
     const tip = t >= caretTok ? "" : k === "bad" ? `heard: ${got.get(t)?.join(" ") || "?"}` : k === "skip" ? "nothing heard" : "";
     const cur = t >= caretTok && T.toks[t].sent === (caretTok < T.toks.length ? T.toks[caretTok].sent : -1);
     html += `<span class="w ${t < caretTok ? k : cur ? "cur" : ""}"${tip ? ` data-tip="${esc(tip)}"` : ""}>${esc(T.toks[t].disp)}</span> `;
   }
   box.innerHTML = html;
   const lh = parseFloat(getComputedStyle($("words")).lineHeight) || 40, top = $("caret").offsetTop;
-  if (!T.review) box.style.transform = `translateY(${-Math.max(0, Math.round(top / lh) - 1) * lh}px)`;  // the caret's line second
+  if (!T.review) box.style.transform = `translateY(${-Math.max(0, Math.round(top / lh) - 1) * lh}px)`;
   drawLog();
 }
 
 function drawLog() {
   const rows = T.answers.slice().reverse().map((r) => {
     if (r.text == null) return `<div class="a pending"><span class="t">reading…</span></div>`;
-    const how = [(r.lat / 1000).toFixed(1) + " s",
-                 r.settled ? (r.first !== r.text ? "corrected" : "confirmed") : r.checking ? "checking…" : null].filter(Boolean).join(" · ");
+    const how = [
+      (r.lat / 1000).toFixed(1) + " s",
+      r.settled ? (r.first !== r.text ? "refined" : null) : r.checking ? "refining…" : null,
+    ].filter(Boolean).join(" · ");
     return `<div class="a"><span class="t">${esc(r.text) || "–"}</span> &nbsp;${how}</div>`;
   }).join("");
-  $("log").innerHTML = rows ? `<div class="h">what the band heard</div>${rows}` : "";
+  $("log").innerHTML = rows ? `<div class="h">What the band heard</div>${rows}` : "";
 }
 
 function hint(text) {
   $("hint").className = text ? "flash" : "";
-  $("hint").innerHTML = text || (T.done ? "Time’s up – finishing the last answers…" : "");  // (Esc restarts; Enter ends 10 sentences early)
+  $("hint").innerHTML = text || (T.done ? "Time’s up – finishing the last answers…" : "");
 }
 
 function finishIfDone() {
   if (!T.done || pending().length) return;
-  if (T.review) { score(); return; }  // (a late correction while reviewing: rescored, no card over the text)
-  const a = score();  // (Claude's corrections come in later: each one rebuilds the card)
+  if (T.review) { score(); return; }
+  const a = score();
   const reached = a.end ? T.tw[a.end - 1].sent + 1 : 0, bad = new Set();
   for (const o of a.ops) if (o.op !== "=") bad.add(o.op === "i" ? T.tw[Math.max(0, o.ti - 1)].sent : T.tw[o.ti].sent);
   let exact = 0;
   for (let s = 0; s < reached; s++) if (!bad.has(s)) exact++;
-  $("card").innerHTML = `<div class="big">${$("wpm").textContent}</div><div class="unit">silent wpm</div>
-    <div class="row"><div><b>${$("acc").textContent}</b><span>accuracy</span></div>
+
+  const fastNudgeHtml = (currentEngine === "fast" && !personalTrained)
+    ? `<div class="card-nudge">Want higher accuracy for your voice? <a href="${esc(setupHubUrl())}">Train your personal model &rarr;</a></div>`
+    : "";
+
+  $("card").innerHTML = `<div class="big">${$("wpm").textContent}</div><div class="unit">WPM</div>
+    <div class="row">
+      <div><b>${$("acc").textContent}</b><span>accuracy</span></div>
       <div><b>${exact}/${reached}</b><span>sentences exact</span></div>
-      <div><b>${$("lat").textContent} s</b><span>pause to text</span></div></div>
-    <button class="btn" id="review">review mistakes</button> <button class="btn" id="again">again (Esc)</button>`;
+      <div><b>${$("lat").textContent} s</b><span>pause to text</span></div>
+    </div>
+    <div>
+      <button class="btn" id="review">Review mistakes</button>
+      <button class="btn primary" id="again">Try again (Esc)</button>
+    </div>
+    ${fastNudgeHtml}`;
   $("again").onclick = reset;
   $("review").onclick = () => {
     T.review = true;
     document.body.classList.add("review");
     $("summary").classList.remove("show");
-    hint(`${$("wpm").textContent} wpm · ${$("acc").textContent} · hover (or tap) a red word to see what was heard · Esc for a new test`);
+    hint(`${$("wpm").textContent} WPM · ${$("acc").textContent} · hover (or tap) a red word to see what was heard · Esc for a new test`);
     draw();
   };
   $("summary").classList.add("show");
@@ -383,7 +674,7 @@ function endTest() {
   T.open = false;
   hint(); score(); finishIfDone();
 }
-function countDone() {  // 10 sentences: done once the answers reach the last word and nothing is on its way
+function countDone() {
   if (mode === "count" && !T.done && !pending().length && T.a.end >= T.tw.length - 1) { T.endAt = Date.now(); endTest(); }
 }
 
@@ -392,7 +683,7 @@ setInterval(() => {
   if (T && T.startAt && !T.done) score();
 }, 250);
 
-function oldest() {  // the sentence the next answer (or "no words") belongs to; null: one for no test
+function oldest() {
   const r = inflight.shift();
   return r && !r.stale ? r : null;
 }
@@ -402,52 +693,69 @@ function answered(ev, unsure) {
   r.text = r.first = ev.text || "";
   r.lat = Date.now() - r.sentAt;
   r.unsure = unsure;
-  r.checking = true;  // Claude settles every sentence on n3 / n4: a "revised" comes if anything changes
+  r.checking = currentEngine !== "fast";
+  r.settled = currentEngine === "fast";
   r.id = ev.id;
-  if (mode === "count" && T.done && !pending().length) T.endAt = Date.now();  // the clock ran until the last text
+  if (mode === "count" && T.done && !pending().length) T.endAt = Date.now();
   score(); countDone(); finishIfDone();
-  setTimeout(() => { if (!r.settled) { r.checking = false; drawLog(); finishIfDone(); } }, 9000);  // Claude agreed
+  if (r.checking) {
+    setTimeout(() => { if (!r.settled) { r.checking = false; drawLog(); finishIfDone(); } }, 9000);
+  }
 }
+
 let flashTimer;
 function missed() {
   const r = oldest();
   if (!r) return;
   T.answers.splice(T.answers.indexOf(r), 1);
-  hint("didn’t catch that – say it again");
+  hint("Didn’t catch that – say it again");
   clearTimeout(flashTimer);
   flashTimer = setTimeout(() => hint(), 2500);
   score(); countDone(); finishIfDone();
 }
 
+const readyLabel = () => talk === "ptt" ? "hold Space (or the screen) to speak" : "listening";
+
 function handle(ev) {
   switch (ev.type) {
-    case "hello":  // the demo's hands-free follows this page's switch in CLI mode; in Desktop mode sync gently with tray
-      if (!ev.running) ws.send(JSON.stringify({type: "start", handsfree: talk === "free", partner: false}));
+    case "hello":
+      if (ev.engine || ev.settings?.engine) updateEnginePill(ev.engine || ev.settings.engine);
+      if (!ev.running) ws.send(JSON.stringify({ type: "start", handsfree: talk === "free", partner: false }));
       else {
         if (DESKTOP) {
           talk = ev.handsfree ? "free" : "ptt";
           for (const b of document.querySelectorAll("#talk button")) b.classList.toggle("on", b.dataset.v === talk);
           document.body.classList.toggle("ptt", talk === "ptt");
         } else if (!!ev.handsfree !== (talk === "free")) {
-          ws.send(JSON.stringify({type: "handsfree", on: talk === "free"}));
+          ws.send(JSON.stringify({ type: "handsfree", on: talk === "free" }));
         }
-        state("ready", talk === "ptt" ? "hold Space (or the screen) to talk" : "listening for you");
+        state("ready", readyLabel());
       }
+      break;
+    case "settings":
+      if (ev.settings?.engine) updateEnginePill(ev.settings.engine);
+      break;
+    case "cost":
+      if (ev.engine) updateEnginePill(ev.engine);
+      break;
+    case "band":
+      updateBandPill(ev);
       break;
     case "handsfree":
       if (DESKTOP) {
         talk = ev.on ? "free" : "ptt";
         for (const b of document.querySelectorAll("#talk button")) b.classList.toggle("on", b.dataset.v === talk);
         document.body.classList.toggle("ptt", talk === "ptt");
-        state("ready", talk === "ptt" ? "hold Space (or the screen) to talk" : "listening for you");
+        state("ready", readyLabel());
       } else if (ev.on !== (talk === "free")) {
-        ws.send(JSON.stringify({type: "handsfree", on: talk === "free"}));
+        ws.send(JSON.stringify({ type: "handsfree", on: talk === "free" }));
       }
       break;
     case "quitting":
       if (DESKTOP) { location.replace(setupHubUrl()); break; }
-      state("", "stopped"); break;
-    case "started": state("ready", talk === "ptt" ? "hold Space (or the screen) to talk" : "listening for you"); break;
+      state("", "stopped");
+      break;
+    case "started": state("ready", readyLabel()); break;
     case "ended": state("", "stopped – restart to listen again"); break;
     case "level": $("lvl").style.width = Math.max(0, Math.min(100, ev.above * 5)) + "%"; break;
     case "listening":
@@ -460,28 +768,42 @@ function handle(ev) {
     case "sent": {
       state("reading", "reading…");
       T.open = false;
-      if (!T.done && !T.waiting && !T.startAt && T.heldAt) T.startAt = T.heldAt;  // (push to talk: from the first hold)
+      if (!T.done && !T.waiting && !T.startAt && T.heldAt) T.startAt = T.heldAt;
       T.heldAt = 0;
-      if (T.done || !T.startAt) { inflight.push({stale: true}); break; }
-      const r = {sentAt: Date.now()};
+      if (T.done || !T.startAt) { inflight.push({ stale: true }); break; }
+      const r = { sentAt: Date.now() };
       inflight.push(r); T.answers.push(r);
       draw();
       break;
     }
-    case "heard": state("ready", "listening for you"); answered(ev, false); break;
-    case "say_again": state("ready", "listening for you"); answered(ev, true); break;
+    case "heard": state("ready", readyLabel()); answered(ev, false); break;
+    case "say_again": state("ready", readyLabel()); answered(ev, true); break;
+    case "settled": {
+      const r = T.answers.find((x) => x.id === ev.id);
+      if (!r) break;
+      r.checking = false;
+      r.settled = true;
+      if (ev.text != null && ev.text !== r.text) {
+        r.text = ev.text;
+        score();
+      } else {
+        drawLog();
+      }
+      finishIfDone();
+      break;
+    }
     case "revised": {
       const r = T.answers.find((x) => x.id === ev.id);
       if (!r) break;
-      r.text = ev.text || ""; r.settled = true; r.unsure = !!ev.unsure;
+      r.text = ev.text || ""; r.settled = true; r.checking = false; r.unsure = !!ev.unsure;
       score(); finishIfDone();
       break;
     }
     case "dropped":
-      if (ev.why === "a newer sentence came first") missed();  // a sentence that was sent, then replaced
-      else { T.open = false; draw(); state("ready", "listening for you"); }
+      if (ev.why === "a newer sentence came first") missed();
+      else { T.open = false; draw(); state("ready", readyLabel()); }
       break;
-    case "no_words": case "nothing_heard": state("ready", "listening for you"); missed(); break;
+    case "no_words": case "nothing_heard": state("ready", readyLabel()); missed(); break;
     case "error": state("err", ev.text || "Error"); hint(ev.text || "Error"); break;
   }
 }
@@ -493,18 +815,17 @@ for (const b of document.querySelectorAll("#topic button")) b.onclick = () => { 
 $("restart").onclick = reset;
 for (const b of document.querySelectorAll("#talk button")) b.onclick = () => {
   talk = b.dataset.v; store.set("typing.talk", talk);
-  ws?.send(JSON.stringify({type: "handsfree", on: talk === "free"}));
+  ws?.send(JSON.stringify({ type: "handsfree", on: talk === "free" }));
   reset();
 };
-// Push to talk: hold Space, or hold anywhere but a button, link or missed word (a tap there shows what was heard).
-// Let go to send; a hold under HOLD_MIN_MS is a tap and is dropped unsent.
+
 const HOLD_MIN_MS = 350;
 let holdAt = 0;
 function holdDown() {
   if (talk !== "ptt" || holdAt || (T && (T.done || T.waiting))) return;
   holdAt = Date.now();
   document.body.classList.add("holding");
-  ws?.send(JSON.stringify({type: "hold", down: true}));
+  ws?.send(JSON.stringify({ type: "hold", down: true }));
 }
 function letGo() {
   if (!holdAt) return;
@@ -512,7 +833,7 @@ function letGo() {
   holdAt = 0;
   document.body.classList.remove("holding");
   if (tap && T) T.heldAt = 0;
-  ws?.send(JSON.stringify({type: "hold", down: false, cancel: tap}));
+  ws?.send(JSON.stringify({ type: "hold", down: false, cancel: tap }));
 }
 document.addEventListener("pointerdown", (e) => {
   if (e.button > 0 || e.target.closest("button, a, .w[data-tip], #log")) return;
@@ -526,7 +847,7 @@ document.addEventListener("keydown", (e) => {
   if (!e.repeat) holdDown();
 });
 document.addEventListener("keyup", (e) => { if (e.code === "Space" && talk === "ptt") { e.preventDefault(); letGo(); } });
-// a missed word's label ("heard: ..."), floating above it: on hover, or a tap on a phone (a tap elsewhere hides it)
+
 let tipFor = null;
 function tip(w) {
   tipFor = w;
@@ -539,13 +860,13 @@ function tip(w) {
   box.style.display = "block";
 }
 document.addEventListener("pointerover", (e) => {
-  if (e.pointerType !== "mouse") return;  // (a tap: the click below)
+  if (e.pointerType !== "mouse") return;
   const w = e.target.closest?.(".w[data-tip]");
   if (w || tipFor) tip(w);
 });
 document.addEventListener("click", (e) => {
   const w = e.target.closest(".w[data-tip]");
-  if (e.pointerType === "mouse" && w) return;  // (hovering shows it already)
+  if (e.pointerType === "mouse" && w) return;
   tip(w && w !== tipFor ? w : null);
 });
 document.addEventListener("scroll", () => tip(null), true);
@@ -557,23 +878,28 @@ window.addEventListener("resize", () => T && draw());
 
 let ws;
 function connect() {
-  // served by web.py (/typing), or opened as a file next to a running demo (port 8790)
   ws = new WebSocket(location.protocol === "https:" ? `wss://${location.host}/ui`
                      : `ws://${location.protocol.startsWith("http") ? location.host : "127.0.0.1:8790"}/ui`);
   ws.onmessage = (m) => handle(JSON.parse(m.data));
   ws.onclose = () => { state("", "reconnecting…"); setTimeout(connect, 1000); };
 }
-{  // the tabs keep the view the demo was opened with (?view=stage on the phone) and desktop=1 in Desktop App
+
+{
   const base = [];
   if (VIEW) base.push(`view=${encodeURIComponent(VIEW)}`);
   if (DESKTOP) base.push("desktop=1");
   const sp = _qs.get("setup_port") || (() => { try { return sessionStorage.getItem("silently_setup_port") || ""; } catch { return ""; } })();
   if (sp && /^\d+$/.test(sp)) base.push(`setup_port=${encodeURIComponent(sp)}`);
+  const th = (() => { try { return localStorage.getItem("silently_setup_theme") || ""; } catch { return ""; } })();
+  if (th) base.push(`theme=${encodeURIComponent(th)}`);
+  if (_rawPtt) base.push(`ptt=${encodeURIComponent(_rawPtt)}`);
+  if (_rawTrained === "0" || _rawTrained === "1") base.push(`trained=${_rawTrained}`);
+
   const q = (extra) => {
     const all = extra ? [...base, extra] : base;
     return all.length ? "?" + all.join("&") : "";
   };
-  const href = {live: "/" + q(), typing: "/typing" + q(), listen: "/" + q("tab=listen")};
+  const href = { live: "/" + q(), typing: "/typing" + q(), listen: "/" + q("tab=listen") };
   for (const a of document.querySelectorAll("#tabs a[data-tab]")) a.href = href[a.dataset.tab];
   if (DESKTOP && !STAGE) {
     const back = document.createElement("a");
